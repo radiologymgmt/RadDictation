@@ -295,13 +295,16 @@ class InMemoryStateStore:
 class GoogleFirestoreStateStore(InMemoryStateStore):
     """Firestore-backed store for GCP Cloud Run and Firestore Emulator.
 
-    Writes directly to Firestore collections matching infra/firebase/firestore.rules.
+    Persists runtime flags, sessions, markings, priors, templates, modalities,
+    calibrations, demo cases, usage telemetry, and append-only audit logs directly
+    to Firestore collections matching infra/firebase/firestore.rules, falling back
+    to bundled seeds if Firestore has not been seeded yet.
     """
 
     def __init__(self, project_id: str) -> None:
         from google.cloud import firestore  # type: ignore
 
-        super().__init__(load_seeds=False)
+        super().__init__(load_seeds=True)
         self._db = firestore.Client(project=project_id)
 
     def get_runtime_flags(self) -> RuntimeFlags:
@@ -314,10 +317,119 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
         self._db.collection("system_config").document("runtime_flags").set(flags.model_dump(mode="json"))
         return flags
 
+    def upsert_session(self, session: Session) -> Session:
+        super().upsert_session(session)
+        self._db.collection("sessions").document(session.session_id).set(session.model_dump(mode="json"))
+        return session
+
+    def get_session(self, session_id: str) -> Optional[Session]:
+        snap = self._db.collection("sessions").document(session_id).get()
+        if snap.exists:
+            return Session.model_validate(snap.to_dict())
+        return super().get_session(session_id)
+
+    def list_sessions(self) -> list[Session]:
+        docs = [Session.model_validate(d.to_dict()) for d in self._db.collection("sessions").limit(100).stream()]
+        return docs or super().list_sessions()
+
+    def upsert_marking(self, marking: MarkingEvent) -> MarkingEvent:
+        super().upsert_marking(marking)
+        (
+            self._db.collection("sessions")
+            .document(marking.session_id)
+            .collection("markings")
+            .document(marking.marking_id)
+            .set(marking.model_dump(mode="json"))
+        )
+        return marking
+
+    def get_marking(self, session_id: str, marking_id: str) -> Optional[MarkingEvent]:
+        snap = (
+            self._db.collection("sessions")
+            .document(session_id)
+            .collection("markings")
+            .document(marking_id)
+            .get()
+        )
+        if snap.exists:
+            return MarkingEvent.model_validate(snap.to_dict())
+        return super().get_marking(session_id, marking_id)
+
+    def list_markings(self, session_id: str) -> list[MarkingEvent]:
+        docs = [
+            MarkingEvent.model_validate(d.to_dict())
+            for d in self._db.collection("sessions").document(session_id).collection("markings").limit(200).stream()
+        ]
+        if docs:
+            return sorted(docs, key=lambda m: (m.client_ts_ms, m.sequence_num))
+        return super().list_markings(session_id)
+
+    def upsert_prior_marking(self, prior: PriorMarkingRecord) -> PriorMarkingRecord:
+        super().upsert_prior_marking(prior)
+        (
+            self._db.collection("prior_studies")
+            .document(prior.study_id)
+            .collection("markings")
+            .document(prior.prior_marking_id)
+            .set(prior.model_dump(mode="json"))
+        )
+        return prior
+
+    def get_prior_marking(self, study_id: str, prior_marking_id: str) -> Optional[PriorMarkingRecord]:
+        snap = (
+            self._db.collection("prior_studies")
+            .document(study_id)
+            .collection("markings")
+            .document(prior_marking_id)
+            .get()
+        )
+        if snap.exists:
+            return PriorMarkingRecord.model_validate(snap.to_dict())
+        return super().get_prior_marking(study_id, prior_marking_id)
+
+    def list_prior_markings(self, study_id: Optional[str] = None) -> list[PriorMarkingRecord]:
+        if study_id:
+            docs = [
+                PriorMarkingRecord.model_validate(d.to_dict())
+                for d in self._db.collection("prior_studies").document(study_id).collection("markings").limit(200).stream()
+            ]
+            return docs or super().list_prior_markings(study_id)
+        docs = [
+            PriorMarkingRecord.model_validate(d.to_dict())
+            for d in self._db.collection_group("markings").where("prior_marking_id", ">", "").limit(200).stream()
+        ]
+        return docs or super().list_prior_markings(None)
+
+    def list_templates(self) -> list[ReportTemplate]:
+        docs = [ReportTemplate.model_validate(d.to_dict()) for d in self._db.collection("report_templates").limit(50).stream()]
+        return docs or super().list_templates()
+
+    def list_modalities(self) -> list[ModalityConfig]:
+        docs = [ModalityConfig.model_validate(d.to_dict()) for d in self._db.collection("modalities").limit(50).stream()]
+        return docs or super().list_modalities()
+
+    def list_calibrations(self) -> list[CalibrationProfile]:
+        docs = [CalibrationProfile.model_validate(d.to_dict()) for d in self._db.collection("calibration_profiles").limit(50).stream()]
+        return docs or super().list_calibrations()
+
+    def list_demo_cases(self) -> list[DemoCasePreset]:
+        docs = [DemoCasePreset.model_validate(d.to_dict()) for d in self._db.collection("demo_cases").limit(50).stream()]
+        return docs or super().list_demo_cases()
+
     def append_audit_log(self, entry: AuditLogEntry) -> AuditLogEntry:
+        super().append_audit_log(entry)
         self._db.collection("audit_logs").document(entry.entry_id).create(entry.model_dump(mode="json"))
         return entry
 
     def list_audit_logs(self, limit: int = 200) -> list[AuditLogEntry]:
         docs = self._db.collection("audit_logs").order_by("timestamp", direction="DESCENDING").limit(limit).stream()
         return [AuditLogEntry.model_validate(d.to_dict()) for d in docs]
+
+    def record_usage(self, event: UsageTelemetryEvent) -> UsageTelemetryEvent:
+        super().record_usage(event)
+        self._db.collection("usage_telemetry").document(event.usage_id).create(event.model_dump(mode="json"))
+        return event
+
+    def list_usage(self) -> list[UsageTelemetryEvent]:
+        docs = [UsageTelemetryEvent.model_validate(d.to_dict()) for d in self._db.collection("usage_telemetry").limit(500).stream()]
+        return docs or super().list_usage()

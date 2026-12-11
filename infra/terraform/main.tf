@@ -1,7 +1,9 @@
 locals {
   required_apis = toset([
     "run.googleapis.com",
+    "cloudbuild.googleapis.com",
     "firestore.googleapis.com",
+    "firebaserules.googleapis.com",
     "storage.googleapis.com",
     "healthcare.googleapis.com",
     "aiplatform.googleapis.com",
@@ -46,6 +48,26 @@ resource "google_service_account" "scheduler" {
   display_name = "RadScribe Stale AI Flag Cleanup Scheduler"
 }
 
+resource "google_service_account" "builder" {
+  account_id   = "radscribe-builder-sa"
+  display_name = "RadScribe Cloud Build Image Builder (Least Privilege)"
+}
+
+locals {
+  builder_roles = toset([
+    "roles/storage.objectAdmin",
+    "roles/artifactregistry.writer",
+    "roles/logging.logWriter",
+  ])
+}
+
+resource "google_project_iam_member" "builder_iam" {
+  for_each = local.builder_roles
+  project  = var.project_id
+  role     = each.value
+  member   = "serviceAccount:${google_service_account.builder.email}"
+}
+
 locals {
   orchestrator_roles = toset([
     "roles/datastore.user",
@@ -64,7 +86,12 @@ resource "google_project_iam_member" "orchestrator_iam" {
   member   = "serviceAccount:${google_service_account.orchestrator.email}"
 }
 
-# --- Secret Manager (Device Pairing HMAC Key) ---
+# --- Secret Manager (Device Pairing HMAC Key, auto-generated version 1) ---
+resource "random_password" "device_token_secret" {
+  length  = 48
+  special = false
+}
+
 resource "google_secret_manager_secret" "device_token_secret" {
   secret_id = "radscribe-device-token-secret"
   replication {
@@ -73,15 +100,38 @@ resource "google_secret_manager_secret" "device_token_secret" {
   depends_on = [google_project_service.apis]
 }
 
-# --- Cloud Firestore (Default Native DB) ---
+resource "google_secret_manager_secret_version" "device_token_secret_v1" {
+  secret      = google_secret_manager_secret.device_token_secret.id
+  secret_data = random_password.device_token_secret.result
+}
+
+# --- Cloud Firestore (Default Native DB) + Security Rules ---
 resource "google_firestore_database" "default" {
-  project                     = var.project_id
-  name                        = "(default)"
-  location_id                 = var.region
-  type                        = "FIRESTORE_NATIVE"
-  delete_protection_state     = "DELETE_PROTECTION_ENABLED"
+  project                           = var.project_id
+  name                              = "(default)"
+  location_id                       = var.region
+  type                              = "FIRESTORE_NATIVE"
+  delete_protection_state           = "DELETE_PROTECTION_ENABLED"
   point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_ENABLED"
-  depends_on                  = [google_project_service.apis]
+  depends_on                        = [google_project_service.apis]
+}
+
+resource "google_firebaserules_ruleset" "firestore" {
+  project = var.project_id
+  source {
+    files {
+      name    = "firestore.rules"
+      content = file("${path.module}/../firebase/firestore.rules")
+    }
+  }
+  depends_on = [google_firestore_database.default]
+}
+
+resource "google_firebaserules_release" "firestore" {
+  project      = var.project_id
+  name         = "cloud.firestore"
+  ruleset_name = google_firebaserules_ruleset.firestore.name
+  depends_on   = [google_firebaserules_ruleset.firestore]
 }
 
 # --- De-Identified Priors Bucket (Uniform Access, Public Access Prevented) ---
@@ -149,11 +199,11 @@ resource "google_cloud_run_v2_service" "orchestrator" {
       }
       env {
         name  = "AUTH_DEV_BYPASS"
-        value = "false"
+        value = tostring(var.auth_dev_bypass)
       }
       env {
         name  = "USE_MOCK_AI_ADAPTERS"
-        value = "false"
+        value = tostring(var.use_mock_ai_adapters)
       }
       env {
         name  = "VERTEX_AI_MODEL"
@@ -183,7 +233,11 @@ resource "google_cloud_run_v2_service" "orchestrator" {
     }
   }
 
-  depends_on = [google_project_service.apis, google_project_iam_member.orchestrator_iam]
+  depends_on = [
+    google_project_service.apis,
+    google_project_iam_member.orchestrator_iam,
+    google_secret_manager_secret_version.device_token_secret_v1,
+  ]
 }
 
 # --- Cloud Run v2: Unified Next.js Web App (min_instances = 0) ---
@@ -206,7 +260,7 @@ resource "google_cloud_run_v2_service" "web" {
         container_port = 3000
       }
       env {
-        name  = "NEXT_PUBLIC_ORCHESTRATOR_URL"
+        name  = "ORCHESTRATOR_INTERNAL_URL"
         value = google_cloud_run_v2_service.orchestrator.uri
       }
       env {
@@ -219,7 +273,14 @@ resource "google_cloud_run_v2_service" "web" {
   depends_on = [google_project_service.apis]
 }
 
-# --- Cloud Scheduler: Stale AI Flag UI Reset (Stateless Companion to ai_enabled_until) ---
+# --- Cloud Run Service-to-Service IAM: Web Proxy & Scheduler invoke Private Orchestrator ---
+resource "google_cloud_run_v2_service_iam_member" "web_invoker" {
+  name     = google_cloud_run_v2_service.orchestrator.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.web.email}"
+}
+
 resource "google_cloud_run_v2_service_iam_member" "scheduler_invoker" {
   name     = google_cloud_run_v2_service.orchestrator.name
   location = var.region

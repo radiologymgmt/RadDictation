@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.venv/
+venv/
+**/__pycache__/
+**/.pytest_cache/
+**/node_modules/
+apps/web/.next/
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/*.tfvars
+*.log
+.env
+.env.*
+!.env.example

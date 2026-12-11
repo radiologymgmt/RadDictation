@@ -27,6 +27,7 @@ coverage/
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfvars
 tfplan
 
 # Local runtime artifacts

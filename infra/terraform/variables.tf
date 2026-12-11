@@ -36,3 +36,15 @@ variable "allowed_web_origins" {
   type        = string
   default     = "https://radscribe-web.run.app"
 }
+
+variable "auth_dev_bypass" {
+  description = "Enable synthetic zero-PHI demo auth bypass until Firebase Auth Web SDK keys are wired (keep false in production)"
+  type        = bool
+  default     = false
+}
+
+variable "use_mock_ai_adapters" {
+  description = "Use deterministic mock AI/STT adapters in Cloud Run when true; live Vertex AI & STT V2 when false"
+  type        = bool
+  default     = false
+}

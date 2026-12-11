@@ -4,7 +4,7 @@
  */
 
 export const ORCHESTRATOR_URL =
-  process.env.NEXT_PUBLIC_ORCHESTRATOR_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_ORCHESTRATOR_URL || "";
 
 export type UserRole =
   | "super_admin"
