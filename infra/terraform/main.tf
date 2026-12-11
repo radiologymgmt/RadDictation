@@ -12,6 +12,7 @@ locals {
     "artifactregistry.googleapis.com",
     "cloudscheduler.googleapis.com",
     "identitytoolkit.googleapis.com",
+    "iap.googleapis.com",
     "billingbudgets.googleapis.com",
   ])
 }
@@ -270,7 +271,32 @@ resource "google_cloud_run_v2_service" "web" {
     }
   }
 
+  lifecycle {
+    ignore_changes = [scaling, client, client_version]
+  }
+
   depends_on = [google_project_service.apis]
+}
+
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
+# --- Direct IAP for Cloud Run (Google Workspace Browser SSO restricted to domain) ---
+resource "google_cloud_run_v2_service_iam_member" "iap_web_invoker" {
+  name     = google_cloud_run_v2_service.web.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-iap.iam.gserviceaccount.com"
+}
+
+resource "google_iap_web_cloud_run_service_iam_member" "radmgmt_domain_access" {
+  project                = var.project_id
+  location               = var.region
+  cloud_run_service_name = google_cloud_run_v2_service.web.name
+  role                   = "roles/iap.httpsResourceAccessor"
+  member                 = "domain:${var.iap_allowed_domain}"
+  depends_on             = [google_project_service.apis]
 }
 
 # --- Cloud Run Service-to-Service IAM: Web Proxy & Scheduler invoke Private Orchestrator ---

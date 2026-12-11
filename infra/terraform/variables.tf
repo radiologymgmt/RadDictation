@@ -48,3 +48,9 @@ variable "use_mock_ai_adapters" {
   type        = bool
   default     = false
 }
+
+variable "iap_allowed_domain" {
+  description = "Google Workspace domain granted browser SSO access to radscribe-web via Direct IAP for Cloud Run"
+  type        = string
+  default     = "radmgmt.org"
+}
