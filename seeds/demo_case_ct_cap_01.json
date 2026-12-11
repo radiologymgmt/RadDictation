@@ -1,0 +1,98 @@
+{
+  "case_id": "ct_cap_case_01",
+  "title": "CT CAP Case 01: Interval Pulmonary Nodule & Hepatic Cyst",
+  "description": "Demonstrates 2x2 CURRENT vs PRIOR capture, bidirectional lymph node measurement, unit-normalized longitudinal math, and Non-SaMD transcription QA.",
+  "modality_id": "CT_CAP",
+  "template_id": "ct_cap_default",
+  "current_study_date": "2026-12-10",
+  "prior_study_id": "prior_ct_cap_2025_06_14",
+  "prior_study_date": "2025-06-14",
+  "prior_report_summary": "Prior CT CAP (2025-06-14): 14.2 mm solid right upper lobe pulmonary nodule (Series 4, Image 108). Subcarinal lymph node measuring 13.0 x 9.5 mm (Series 3, Image 84). Simple segment VII hepatic cyst measuring 2.1 cm, mean attenuation 8 HU (Series 5, Image 210).",
+  "prior_markings": [
+    {
+      "prior_marking_id": "pm_rul_nodule_2025",
+      "event_type": "prior.finding_verified",
+      "study_id": "prior_ct_cap_2025_06_14",
+      "study_date": "2025-06-14",
+      "modality": "CT_CAP",
+      "anatomy_section": "lungs_airways",
+      "series_number": 4,
+      "image_number": 108,
+      "primitive_type": "linear_caliper",
+      "measurement": {
+        "raw_text": "14.2 mm",
+        "display_value": 14.2,
+        "display_unit": "mm",
+        "canonical_mm": 14.2,
+        "confidence": 1.0
+      },
+      "user_label": "RUL pulmonary nodule",
+      "source_artifact_uri": "gs://radscribe-priors-deid/prior_ct_cap_2025_06_14/sr_tid1500.dcm",
+      "extraction_method": "dicom_sr",
+      "verified": true,
+      "verified_by": "curator_demo",
+      "verified_at": "2026-12-01T14:00:00Z"
+    },
+    {
+      "prior_marking_id": "pm_subcarinal_ln_2025",
+      "event_type": "prior.finding_verified",
+      "study_id": "prior_ct_cap_2025_06_14",
+      "study_date": "2025-06-14",
+      "modality": "CT_CAP",
+      "anatomy_section": "pleura_mediastinum",
+      "series_number": 3,
+      "image_number": 84,
+      "primitive_type": "bidirectional_caliper",
+      "measurement": {
+        "raw_text": "13.0 x 9.5 mm",
+        "display_value": 13.0,
+        "display_unit": "mm",
+        "canonical_mm": 13.0,
+        "long_axis_mm": 13.0,
+        "short_axis_mm": 9.5,
+        "mean_diameter_mm": 11.25,
+        "confidence": 1.0
+      },
+      "user_label": "Subcarinal lymph node",
+      "source_artifact_uri": "gs://radscribe-priors-deid/prior_ct_cap_2025_06_14/gsps_01.dcm",
+      "extraction_method": "dicom_gsps",
+      "verified": true,
+      "verified_by": "curator_demo",
+      "verified_at": "2026-12-01T14:02:00Z"
+    },
+    {
+      "prior_marking_id": "pm_hepatic_cyst_2025",
+      "event_type": "prior.finding_verified",
+      "study_id": "prior_ct_cap_2025_06_14",
+      "study_date": "2025-06-14",
+      "modality": "CT_CAP",
+      "anatomy_section": "liver_biliary",
+      "series_number": 5,
+      "image_number": 210,
+      "primitive_type": "roi_polygon_or_ellipse",
+      "measurement": {
+        "raw_text": "2.1 cm (8 HU)",
+        "display_value": 2.1,
+        "display_unit": "cm",
+        "canonical_mm": 21.0,
+        "area_mm2": 346.4,
+        "mean_hu": 8.0,
+        "confidence": 0.98
+      },
+      "user_label": "Segment VII hepatic cyst",
+      "source_artifact_uri": "gs://radscribe-priors-deid/prior_ct_cap_2025_06_14/key_liver_deid.png",
+      "extraction_method": "gemini_ocr",
+      "verified": true,
+      "verified_by": "curator_demo",
+      "verified_at": "2026-12-01T14:05:00Z"
+    }
+  ],
+  "scripted_demo_steps": [
+    "1. Confirm Global AI Kill-Switch is OFF (Standby / $0.00 Mode).",
+    "2. Measure RUL pulmonary nodule in Top-Left (CURRENT) quadrant: 18.4 mm (Se 4, Im 112).",
+    "3. Link to verified prior pm_rul_nodule_2025 (14.2 mm on 2025-06-14) -> +4.2 mm (+29.6%).",
+    "4. Measure hepatic cyst in Bottom-Left (CURRENT) quadrant: 21.4 mm -> compare against 2.1 cm prior (unit-normalized +0.4 mm, +1.9%).",
+    "5. Trigger QA mismatch demo by dictating '15.4 mm' against 18.4 mm caliper and resolve via 'Accept Caliper Value'.",
+    "6. Trigger 'Insert normal CT CAP' macro to fill unannotated anatomical sections."
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "template_id": "ct_cap_default",
+  "name": "CT Chest, Abdomen, and Pelvis (CT CAP) — Structured",
+  "modality_id": "CT_CAP",
+  "version": "2.0.0",
+  "sections": [
+    {
+      "section_key": "lungs_airways",
+      "title": "Lungs & Airways",
+      "default_normal_text": "Lungs are clear without focal consolidation, suspicious pulmonary nodule, or pneumothorax. Central airways are patent.",
+      "placeholder_tag": "{{finding.lungs_airways}}",
+      "order": 1
+    },
+    {
+      "section_key": "pleura_mediastinum",
+      "title": "Pleura & Mediastinum",
+      "default_normal_text": "No pleural effusion or pleural thickening. No mediastinal or hilar lymphadenopathy.",
+      "placeholder_tag": "{{finding.pleura_mediastinum}}",
+      "order": 2
+    },
+    {
+      "section_key": "heart_great_vessels",
+      "title": "Heart & Great Vessels",
+      "default_normal_text": "Heart size is normal without pericardial effusion. Thoracic aorta is normal in caliber without dissection or aneurysm.",
+      "placeholder_tag": "{{finding.heart_great_vessels}}",
+      "order": 3
+    },
+    {
+      "section_key": "liver_biliary",
+      "title": "Liver & Biliary",
+      "default_normal_text": "Liver is normal in size and attenuation without focal hepatic lesion. No intrahepatic or extrahepatic biliary ductal dilatation. Gallbladder is unremarkable.",
+      "placeholder_tag": "{{finding.liver_biliary}}",
+      "order": 4
+    },
+    {
+      "section_key": "pancreas_spleen",
+      "title": "Pancreas & Spleen",
+      "default_normal_text": "Pancreas and spleen are unremarkable without focal lesion or ductal dilatation.",
+      "placeholder_tag": "{{finding.pancreas_spleen}}",
+      "order": 5
+    },
+    {
+      "section_key": "adrenals_kidneys",
+      "title": "Adrenals & Kidneys",
+      "default_normal_text": "Adrenal glands are normal. Kidneys enhance symmetrically without hydronephrosis, nephrolithiasis, or suspicious renal mass.",
+      "placeholder_tag": "{{finding.adrenals_kidneys}}",
+      "order": 6
+    },
+    {
+      "section_key": "gi_peritoneum",
+      "title": "GI Tract & Peritoneum",
+      "default_normal_text": "Bowel caliber is normal without wall thickening, obstruction, or free air. No ascites or peritoneal nodularity.",
+      "placeholder_tag": "{{finding.gi_peritoneum}}",
+      "order": 7
+    },
+    {
+      "section_key": "pelvis_bladder",
+      "title": "Pelvis & Bladder",
+      "default_normal_text": "Urinary bladder is unremarkable. No pelvic free fluid or pelvic mass.",
+      "placeholder_tag": "{{finding.pelvis_bladder}}",
+      "order": 8
+    },
+    {
+      "section_key": "vasculature_lymph_nodes",
+      "title": "Vasculature & Lymph Nodes",
+      "default_normal_text": "Abdominal aorta and iliac vessels are normal in caliber. No retroperitoneal, mesenteric, or pelvic lymphadenopathy.",
+      "placeholder_tag": "{{finding.vasculature_lymph_nodes}}",
+      "order": 9
+    },
+    {
+      "section_key": "bones_soft_tissues",
+      "title": "Bones & Soft Tissues",
+      "default_normal_text": "No acute osseous abnormality or suspicious lytic/blastic lesion. Visualized soft tissues are unremarkable.",
+      "placeholder_tag": "{{finding.bones_soft_tissues}}",
+      "order": 10
+    }
+  ],
+  "macros": [
+    {
+      "macro_id": "macro_normal_ct_cap",
+      "trigger_phrase": "Insert normal CT CAP",
+      "hotkey": "Ctrl+Shift+N",
+      "action": "fill_normal_unannotated",
+      "target_section_key": null,
+      "text_body": null
+    },
+    {
+      "macro_id": "macro_insert_last_caliper",
+      "trigger_phrase": "Insert measurement",
+      "hotkey": "Ctrl+Shift+M",
+      "action": "insert_last_caliper",
+      "target_section_key": null,
+      "text_body": null
+    },
+    {
+      "macro_id": "macro_normal_liver",
+      "trigger_phrase": "Normal liver",
+      "hotkey": "Ctrl+Alt+L",
+      "action": "insert_section_text",
+      "target_section_key": "liver_biliary",
+      "text_body": "Liver is normal in size and attenuation without focal hepatic lesion. No biliary ductal dilatation."
+    }
+  ]
+}

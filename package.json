@@ -1,0 +1,17 @@
+{
+  "name": "radscribe-platform",
+  "version": "2.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/event-schemas",
+    "apps/web",
+    "apps/mock-pacs"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:mock-pacs": "npm run dev --workspace=apps/mock-pacs",
+    "build": "npm run build --workspace=packages/event-schemas && npm run build --workspace=apps/web",
+    "test:schemas": "npm run test --workspace=packages/event-schemas",
+    "test:web": "npm run test --workspace=apps/web"
+  }
+}

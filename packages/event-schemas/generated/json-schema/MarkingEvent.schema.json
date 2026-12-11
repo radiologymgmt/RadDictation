@@ -1,0 +1,587 @@
+{
+  "$defs": {
+    "AnatomyPlane": {
+      "enum": [
+        "axial",
+        "coronal",
+        "sagittal",
+        "oblique",
+        "unknown"
+      ],
+      "title": "AnatomyPlane",
+      "type": "string"
+    },
+    "EstimatedSide": {
+      "enum": [
+        "left",
+        "right",
+        "midline",
+        "unknown"
+      ],
+      "title": "EstimatedSide",
+      "type": "string"
+    },
+    "HudMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "series_number": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series Number"
+        },
+        "image_number": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Number"
+        },
+        "study_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO date YYYY-MM-DD parsed from HUD.",
+          "title": "Study Date"
+        },
+        "study_context": {
+          "$ref": "#/$defs/StudyContext",
+          "default": "UNKNOWN"
+        },
+        "plane": {
+          "$ref": "#/$defs/AnatomyPlane",
+          "default": "axial"
+        },
+        "slice_location_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Slice Location Mm"
+        },
+        "orientation_tags": {
+          "$ref": "#/$defs/OrientationTags"
+        }
+      },
+      "title": "HudMetadata",
+      "type": "object"
+    },
+    "MarkingEventType": {
+      "enum": [
+        "marking.created",
+        "marking.updated",
+        "marking.deleted"
+      ],
+      "title": "MarkingEventType",
+      "type": "string"
+    },
+    "MeasurementUnit": {
+      "enum": [
+        "mm",
+        "cm",
+        "mm2",
+        "cm2",
+        "HU",
+        "deg",
+        "cm/s",
+        "ratio"
+      ],
+      "title": "MeasurementUnit",
+      "type": "string"
+    },
+    "MeasurementValue": {
+      "additionalProperties": false,
+      "description": "Canonical SI-normalized measurement payload (mm, mm2, HU) plus raw OCR/display fields.",
+      "properties": {
+        "raw_text": {
+          "description": "Exact OCR or DICOM string (e.g. '18.4 x 12.1 mm').",
+          "minLength": 1,
+          "title": "Raw Text",
+          "type": "string"
+        },
+        "display_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Primary numeric value as displayed.",
+          "title": "Display Value"
+        },
+        "display_unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeasurementUnit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "canonical_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Primary linear value in mm.",
+          "title": "Canonical Mm"
+        },
+        "long_axis_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bidirectional long axis in mm.",
+          "title": "Long Axis Mm"
+        },
+        "short_axis_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bidirectional short axis in mm.",
+          "title": "Short Axis Mm"
+        },
+        "mean_diameter_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(long + short) / 2 in mm.",
+          "title": "Mean Diameter Mm"
+        },
+        "area_mm2": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI area normalized to mm2.",
+          "title": "Area Mm2"
+        },
+        "mean_hu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI mean Hounsfield Units.",
+          "title": "Mean Hu"
+        },
+        "min_hu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI min Hounsfield Units.",
+          "title": "Min Hu"
+        },
+        "max_hu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI max Hounsfield Units.",
+          "title": "Max Hu"
+        },
+        "confidence": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "raw_text"
+      ],
+      "title": "MeasurementValue",
+      "type": "object"
+    },
+    "NormalizedPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "NormalizedPoint",
+      "type": "object"
+    },
+    "NormalizedRect": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Height",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "NormalizedRect",
+      "type": "object"
+    },
+    "OrientationTags": {
+      "additionalProperties": false,
+      "description": "Viewport edge orientation tags (e.g., axial CT has R on viewer-left, L on viewer-right).",
+      "properties": {
+        "left_edge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Anatomical tag on left edge (e.g. R, A, L).",
+          "title": "Left Edge"
+        },
+        "right_edge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Anatomical tag on right edge (e.g. L, P, R).",
+          "title": "Right Edge"
+        },
+        "top_edge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Anatomical tag on top edge (e.g. A, S, H).",
+          "title": "Top Edge"
+        },
+        "bottom_edge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Anatomical tag on bottom edge (e.g. P, I, F).",
+          "title": "Bottom Edge"
+        }
+      },
+      "title": "OrientationTags",
+      "type": "object"
+    },
+    "PrimitiveType": {
+      "enum": [
+        "linear_caliper",
+        "bidirectional_caliper",
+        "roi_polygon_or_ellipse",
+        "arrow_pointer",
+        "text_callout"
+      ],
+      "title": "PrimitiveType",
+      "type": "string"
+    },
+    "QuadrantId": {
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right",
+        "primary"
+      ],
+      "title": "QuadrantId",
+      "type": "string"
+    },
+    "StudyContext": {
+      "enum": [
+        "CURRENT",
+        "PRIOR",
+        "UNKNOWN"
+      ],
+      "title": "StudyContext",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Captured radiologist marking event (marking.created | marking.updated | marking.deleted).",
+  "properties": {
+    "event_id": {
+      "description": "Time-ordered UUIDv7 for idempotency.",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "2.0.0",
+      "description": "Canonical schema semver.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "event_type": {
+      "$ref": "#/$defs/MarkingEventType",
+      "default": "marking.created"
+    },
+    "session_id": {
+      "description": "Active reading session identifier.",
+      "minLength": 1,
+      "title": "Session Id",
+      "type": "string"
+    },
+    "workstation_id": {
+      "description": "Paired workstation device identifier.",
+      "minLength": 1,
+      "title": "Workstation Id",
+      "type": "string"
+    },
+    "sequence_num": {
+      "description": "Monotonic per-workstation sequence number.",
+      "minimum": 0,
+      "title": "Sequence Num",
+      "type": "integer"
+    },
+    "client_ts_ms": {
+      "description": "Client capture UTC timestamp (ms).",
+      "minimum": 0,
+      "title": "Client Ts Ms",
+      "type": "integer"
+    },
+    "server_ts_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Server receipt UTC timestamp (ms).",
+      "title": "Server Ts Ms"
+    },
+    "marking_id": {
+      "title": "Marking Id",
+      "type": "string"
+    },
+    "quadrant": {
+      "$ref": "#/$defs/QuadrantId",
+      "default": "top_left"
+    },
+    "primitive_type": {
+      "$ref": "#/$defs/PrimitiveType",
+      "default": "linear_caliper"
+    },
+    "measurement": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MeasurementValue"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "user_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Human-typed callout or label text only.",
+      "title": "User Label"
+    },
+    "hud": {
+      "$ref": "#/$defs/HudMetadata"
+    },
+    "bbox_normalized": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Tile-relative normalized bbox."
+    },
+    "centroid_normalized": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Tile-relative centroid."
+    },
+    "estimated_side": {
+      "$ref": "#/$defs/EstimatedSide",
+      "default": "unknown",
+      "description": "Centroid-derived anatomical side relative to midline + orientation tags."
+    },
+    "ocr_latency_ms": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ocr Latency Ms"
+    },
+    "cited_in_report": {
+      "default": false,
+      "title": "Cited In Report",
+      "type": "boolean"
+    },
+    "linked_prior_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Linked Prior Id"
+    }
+  },
+  "required": [
+    "session_id",
+    "workstation_id",
+    "sequence_num"
+  ],
+  "title": "MarkingEvent",
+  "type": "object"
+}

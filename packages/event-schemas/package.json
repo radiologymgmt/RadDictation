@@ -1,0 +1,16 @@
+{
+  "name": "@radscribe/event-schemas",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./ts/src/index.ts",
+  "types": "./ts/src/index.ts",
+  "scripts": {
+    "codegen": "python scripts/generate_schemas.py",
+    "build": "echo 'Schemas ready (TS source consumed directly by apps/web)'",
+    "test": "node --test ts/tests/schemas.test.mjs"
+  },
+  "dependencies": {
+    "zod": "^3.24.0"
+  }
+}

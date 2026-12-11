@@ -1,0 +1,7 @@
+project_id          = "your-gcp-hipaa-project-id"
+region              = "us-central1"
+billing_account_id  = "012345-6789AB-CDEF01"
+monthly_budget_usd  = 25
+orchestrator_image  = "us-central1-docker.pkg.dev/your-gcp-hipaa-project-id/radscribe/cloud-orchestrator:2.0.0"
+web_image           = "us-central1-docker.pkg.dev/your-gcp-hipaa-project-id/radscribe/web:2.0.0"
+allowed_web_origins = "https://radscribe-web-xxxxx-uc.a.run.app"

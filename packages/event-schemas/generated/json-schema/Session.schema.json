@@ -1,0 +1,113 @@
+{
+  "$defs": {
+    "SessionStatus": {
+      "enum": [
+        "active",
+        "paused",
+        "signed_off",
+        "archived"
+      ],
+      "title": "SessionStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "radiologist_user_id": {
+      "title": "Radiologist User Id",
+      "type": "string"
+    },
+    "workstation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workstation Id"
+    },
+    "modality_id": {
+      "default": "CT_CAP",
+      "title": "Modality Id",
+      "type": "string"
+    },
+    "template_id": {
+      "default": "ct_cap_default",
+      "title": "Template Id",
+      "type": "string"
+    },
+    "demo_case_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Demo Case Id"
+    },
+    "prior_study_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prior Study Id"
+    },
+    "status": {
+      "$ref": "#/$defs/SessionStatus",
+      "default": "active"
+    },
+    "unlinked_marking_queue": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unlinked Marking Queue",
+      "type": "array"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated At"
+    }
+  },
+  "required": [
+    "radiologist_user_id"
+  ],
+  "title": "Session",
+  "type": "object"
+}

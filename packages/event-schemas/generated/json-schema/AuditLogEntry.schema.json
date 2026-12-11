@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "UserRole": {
+      "enum": [
+        "super_admin",
+        "demo_presenter",
+        "radiologist",
+        "dataset_curator"
+      ],
+      "title": "UserRole",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Immutable append-only provenance record (Firestore rules deny update/delete).",
+  "properties": {
+    "entry_id": {
+      "title": "Entry Id",
+      "type": "string"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "actor_user_id": {
+      "title": "Actor User Id",
+      "type": "string"
+    },
+    "actor_roles": {
+      "items": {
+        "$ref": "#/$defs/UserRole"
+      },
+      "title": "Actor Roles",
+      "type": "array"
+    },
+    "action": {
+      "description": "e.g. marking.captured, ai.flag_toggled, prior.verified, qa.resolved, report.signed_off",
+      "title": "Action",
+      "type": "string"
+    },
+    "session_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Id"
+    },
+    "workstation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workstation Id"
+    },
+    "ai_enabled_at_event": {
+      "default": false,
+      "title": "Ai Enabled At Event",
+      "type": "boolean"
+    },
+    "details": {
+      "additionalProperties": true,
+      "title": "Details",
+      "type": "object"
+    }
+  },
+  "required": [
+    "timestamp",
+    "actor_user_id",
+    "action"
+  ],
+  "title": "AuditLogEntry",
+  "type": "object"
+}

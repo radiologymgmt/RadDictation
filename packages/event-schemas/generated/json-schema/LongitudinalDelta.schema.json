@@ -1,0 +1,105 @@
+{
+  "additionalProperties": false,
+  "description": "Deterministic arithmetic comparison between a CURRENT marking and a verified PRIOR marking.",
+  "properties": {
+    "current_marking_id": {
+      "title": "Current Marking Id",
+      "type": "string"
+    },
+    "prior_marking_id": {
+      "title": "Prior Marking Id",
+      "type": "string"
+    },
+    "prior_study_date": {
+      "title": "Prior Study Date",
+      "type": "string"
+    },
+    "metric": {
+      "enum": [
+        "linear_mm",
+        "long_axis_mm",
+        "short_axis_mm",
+        "mean_diameter_mm",
+        "area_mm2",
+        "mean_hu"
+      ],
+      "title": "Metric",
+      "type": "string"
+    },
+    "current_value": {
+      "title": "Current Value",
+      "type": "number"
+    },
+    "prior_value": {
+      "title": "Prior Value",
+      "type": "number"
+    },
+    "unit": {
+      "title": "Unit",
+      "type": "string"
+    },
+    "abs_delta": {
+      "title": "Abs Delta",
+      "type": "number"
+    },
+    "pct_delta": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "None when prior_value == 0.",
+      "title": "Pct Delta"
+    },
+    "is_previously_unmeasured": {
+      "default": false,
+      "title": "Is Previously Unmeasured",
+      "type": "boolean"
+    },
+    "secondary_short_axis_abs_delta": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Secondary Short Axis Abs Delta"
+    },
+    "secondary_short_axis_pct_delta": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Secondary Short Axis Pct Delta"
+    },
+    "formatted_citation": {
+      "title": "Formatted Citation",
+      "type": "string"
+    }
+  },
+  "required": [
+    "current_marking_id",
+    "prior_marking_id",
+    "prior_study_date",
+    "metric",
+    "current_value",
+    "prior_value",
+    "unit",
+    "abs_delta",
+    "formatted_citation"
+  ],
+  "title": "LongitudinalDelta",
+  "type": "object"
+}

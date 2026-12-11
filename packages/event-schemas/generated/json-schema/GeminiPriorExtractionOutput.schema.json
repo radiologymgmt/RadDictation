@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "GeminiPriorExtractionItem": {
+      "additionalProperties": false,
+      "description": "Strict Non-SaMD output item for flattened prior image extraction.\n\nextra='forbid' ensures any LLM attempt to output diagnostic impressions,\npathology classifications, or unmarked findings fails validation.",
+      "properties": {
+        "series_number": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series Number"
+        },
+        "image_number": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Number"
+        },
+        "study_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Study Date"
+        },
+        "primitive_type": {
+          "$ref": "#/$defs/PrimitiveType"
+        },
+        "raw_measurement_text": {
+          "minLength": 1,
+          "title": "Raw Measurement Text",
+          "type": "string"
+        },
+        "user_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User Label"
+        },
+        "confidence": {
+          "default": 0.85,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "primitive_type",
+        "raw_measurement_text"
+      ],
+      "title": "GeminiPriorExtractionItem",
+      "type": "object"
+    },
+    "PrimitiveType": {
+      "enum": [
+        "linear_caliper",
+        "bidirectional_caliper",
+        "roi_polygon_or_ellipse",
+        "arrow_pointer",
+        "text_callout"
+      ],
+      "title": "PrimitiveType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Strict Non-SaMD container for Vertex AI Structured Outputs on flattened prior key images.",
+  "properties": {
+    "extracted_markings": {
+      "items": {
+        "$ref": "#/$defs/GeminiPriorExtractionItem"
+      },
+      "title": "Extracted Markings",
+      "type": "array"
+    },
+    "hud_series_number": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hud Series Number"
+    },
+    "hud_image_number": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hud Image Number"
+    },
+    "hud_study_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hud Study Date"
+    }
+  },
+  "title": "GeminiPriorExtractionOutput",
+  "type": "object"
+}

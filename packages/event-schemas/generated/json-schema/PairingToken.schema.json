@@ -1,0 +1,54 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "maxLength": 16,
+      "minLength": 6,
+      "title": "Code",
+      "type": "string"
+    },
+    "user_id": {
+      "title": "User Id",
+      "type": "string"
+    },
+    "workstation_label": {
+      "default": "Reading Room Workstation",
+      "title": "Workstation Label",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "used": {
+      "default": false,
+      "title": "Used",
+      "type": "boolean"
+    },
+    "revoked": {
+      "default": false,
+      "title": "Revoked",
+      "type": "boolean"
+    },
+    "workstation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Workstation Id"
+    }
+  },
+  "required": [
+    "code",
+    "user_id",
+    "expires_at"
+  ],
+  "title": "PairingToken",
+  "type": "object"
+}

@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RadScribe Mock PACS — 2x2 CT CAP Simulator</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { background: #05070a; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+      header { height: 40px; background: #0f172a; border-bottom: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 12px; }
+      .toolbar { display: flex; gap: 6px; align-items: center; }
+      button { background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+      button.active { background: #0284c7; border-color: #38bdf8; }
+      button:hover { background: #334155; }
+      .grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; background: #1e293b; }
+      .viewport { position: relative; background: #000; overflow: hidden; }
+      canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div><strong>RadScribe Mock PACS</strong> &nbsp;|&nbsp; DEMO-DEID-001 (Synthetic CT CAP 2x2 — Zero PHI)</div>
+      <div class="toolbar">
+        <button id="tool-linear" class="active">Linear Caliper</button>
+        <button id="tool-bidir">Bidirectional</button>
+        <button id="tool-roi">ROI Ellipse</button>
+        <button id="tool-arrow">Arrow</button>
+        <button id="btn-undo">Undo (Ctrl+Z)</button>
+        <button id="btn-preset">Draw Case 01 Presets</button>
+      </div>
+    </header>
+    <main class="grid">
+      <div class="viewport"><canvas id="vp-top_left"></canvas></div>
+      <div class="viewport"><canvas id="vp-top_right"></canvas></div>
+      <div class="viewport"><canvas id="vp-bottom_left"></canvas></div>
+      <div class="viewport"><canvas id="vp-bottom_right"></canvas></div>
+    </main>
+    <script>
+      const VIEWPORTS = [
+        { id: "top_left", title: "CURRENT — Axial Chest (Lung)", series: 4, image: 112, date: "2026-12-10", context: "CURRENT", anatomy: "chest", mmPerPx: 0.35 },
+        { id: "top_right", title: "PRIOR — Axial Chest (Lung)", series: 4, image: 108, date: "2025-06-14", context: "PRIOR", anatomy: "chest", mmPerPx: 0.35 },
+        { id: "bottom_left", title: "CURRENT — Axial Abdomen (Liver)", series: 5, image: 214, date: "2026-12-10", context: "CURRENT", anatomy: "abdomen", mmPerPx: 0.42 },
+        { id: "bottom_right", title: "PRIOR — Axial Abdomen (Liver)", series: 5, image: 210, date: "2025-06-14", context: "PRIOR", anatomy: "abdomen", mmPerPx: 0.42 },
+      ];
+
+      let activeTool = "linear";
+      const annotations = { top_left: [], top_right: [], bottom_left: [], bottom_right: [] };
+      const undoStack = [];
+      let dragState = null;
+
+      function setTool(tool) {
+        activeTool = tool;
+        for (const id of ["linear", "bidir", "roi", "arrow"]) {
+          document.getElementById(`tool-${id}`).classList.toggle("active", id === tool);
+        }
+      }
+      document.getElementById("tool-linear").onclick = () => setTool("linear");
+      document.getElementById("tool-bidir").onclick = () => setTool("bidir");
+      document.getElementById("tool-roi").onclick = () => setTool("roi");
+      document.getElementById("tool-arrow").onclick = () => setTool("arrow");
+
+      function drawSyntheticCT(ctx, w, h, vp) {
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, w, h);
+        const cx = w * 0.5, cy = h * 0.5;
+        const rx = Math.min(w, h) * 0.38, ry = Math.min(w, h) * 0.31;
+
+        // Body contour
+        ctx.fillStyle = "#3a3a3a";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (vp.anatomy === "chest") {
+          // Right & Left lung fields (viewer-left is patient RIGHT)
+          ctx.fillStyle = "#101010";
+          ctx.beginPath();
+          ctx.ellipse(cx - rx * 0.38, cy, rx * 0.32, ry * 0.68, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(cx + rx * 0.38, cy, rx * 0.32, ry * 0.68, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Spine + mediastinum
+          ctx.fillStyle = "#7a7a7a";
+          ctx.beginPath();
+          ctx.arc(cx, cy + ry * 0.45, rx * 0.11, 0, Math.PI * 2);
+          ctx.fill();
+          // Synthetic RUL nodule (viewer-left = patient right)
+          ctx.fillStyle = "#9ca3af";
+          ctx.beginPath();
+          ctx.arc(cx - rx * 0.45, cy - ry * 0.22, vp.context === "CURRENT" ? 11 : 8.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Liver (viewer-left = patient right)
+          ctx.fillStyle = "#525252";
+          ctx.beginPath();
+          ctx.ellipse(cx - rx * 0.25, cy - ry * 0.05, rx * 0.45, ry * 0.52, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          // Hepatic cyst
+          ctx.fillStyle = "#262626";
+          ctx.beginPath();
+          ctx.arc(cx - rx * 0.38, cy - ry * 0.1, 14, 0, Math.PI * 2);
+          ctx.fill();
+          // Spine
+          ctx.fillStyle = "#8a8a8a";
+          ctx.beginPath();
+          ctx.arc(cx, cy + ry * 0.42, rx * 0.11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Masked PHI demo banner (top-left, excluded by calibration PHI mask)
+        ctx.fillStyle = "#64748b";
+        ctx.font = "11px monospace";
+        ctx.fillText("SYNTHETIC-DEID / ACC-0000", 10, 18);
+
+        // Study Date HUD (top-right)
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 14px monospace";
+        ctx.fillText(`${vp.context} ${vp.date}`, w - 195, 22);
+
+        // Series / Image HUD (bottom-left)
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 15px monospace";
+        ctx.fillText(`Se: ${vp.series}  Im: ${vp.image}`, 12, h - 16);
+
+        // Axial orientation markers (patient RIGHT on viewer-left, patient LEFT on viewer-right)
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 16px monospace";
+        ctx.fillText("R", 10, h * 0.5);
+        ctx.fillText("L", w - 22, h * 0.5);
+      }
+
+      function drawAnnotation(ctx, ann) {
+        ctx.save();
+        ctx.strokeStyle = "#facc15";
+        ctx.fillStyle = "#facc15";
+        ctx.lineWidth = 2.5;
+        ctx.font = "bold 16px monospace";
+
+        if (ann.type === "linear" || ann.type === "bidir") {
+          ctx.beginPath();
+          ctx.moveTo(ann.x1, ann.y1);
+          ctx.lineTo(ann.x2, ann.y2);
+          ctx.stroke();
+          // Crosshair endpoints
+          for (const [px, py] of [[ann.x1, ann.y1], [ann.x2, ann.y2]]) {
+            ctx.beginPath();
+            ctx.moveTo(px - 5, py); ctx.lineTo(px + 5, py);
+            ctx.moveTo(px, py - 5); ctx.lineTo(px, py + 5);
+            ctx.stroke();
+          }
+          if (ann.type === "bidir") {
+            const mx = (ann.x1 + ann.x2) / 2, my = (ann.y1 + ann.y2) / 2;
+            const dx = ann.x2 - ann.x1, dy = ann.y2 - ann.y1;
+            const px = -dy * 0.35, py = dx * 0.35;
+            ctx.strokeStyle = "#22d3ee";
+            ctx.beginPath();
+            ctx.moveTo(mx - px, my - py);
+            ctx.lineTo(mx + px, my + py);
+            ctx.stroke();
+          }
+          ctx.fillText(ann.label, Math.max(ann.x1, ann.x2) + 8, Math.min(ann.y1, ann.y2) - 4);
+        } else if (ann.type === "roi") {
+          const rx = Math.max(8, Math.abs(ann.x2 - ann.x1) / 2);
+          const ry = Math.max(8, Math.abs(ann.y2 - ann.y1) / 2);
+          const cx = (ann.x1 + ann.x2) / 2, cy = (ann.y1 + ann.y2) / 2;
+          ctx.strokeStyle = "#22d3ee";
+          ctx.fillStyle = "#22d3ee";
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillText(ann.label, cx + rx + 8, cy);
+        } else if (ann.type === "arrow") {
+          ctx.strokeStyle = "#4ade80";
+          ctx.fillStyle = "#4ade80";
+          ctx.beginPath();
+          ctx.moveTo(ann.x1, ann.y1);
+          ctx.lineTo(ann.x2, ann.y2);
+          ctx.stroke();
+          ctx.fillText(ann.label || "Arrow", ann.x1 + 6, ann.y1 - 6);
+        }
+        ctx.restore();
+      }
+
+      function renderAll() {
+        for (const vp of VIEWPORTS) {
+          const canvas = document.getElementById(`vp-${vp.id}`);
+          const rect = canvas.getBoundingClientRect();
+          if (canvas.width !== Math.floor(rect.width) || canvas.height !== Math.floor(rect.height)) {
+            canvas.width = Math.max(320, Math.floor(rect.width));
+            canvas.height = Math.max(240, Math.floor(rect.height));
+          }
+          const ctx = canvas.getContext("2d");
+          drawSyntheticCT(ctx, canvas.width, canvas.height, vp);
+          for (const ann of annotations[vp.id]) drawAnnotation(ctx, ann);
+          if (dragState && dragState.vpId === vp.id) drawAnnotation(ctx, dragState.preview);
+        }
+      }
+
+      for (const vp of VIEWPORTS) {
+        const canvas = document.getElementById(`vp-${vp.id}`);
+        canvas.addEventListener("mousedown", (e) => {
+          const r = canvas.getBoundingClientRect();
+          const x = e.clientX - r.left, y = e.clientY - r.top;
+          dragState = { vpId: vp.id, vp, preview: { type: activeTool, x1: x, y1: y, x2: x, y2: y, label: "" } };
+        });
+        canvas.addEventListener("mousemove", (e) => {
+          if (!dragState || dragState.vpId !== vp.id) return;
+          const r = canvas.getBoundingClientRect();
+          const x = e.clientX - r.left, y = e.clientY - r.top;
+          const p = dragState.preview;
+          p.x2 = x; p.y2 = y;
+          const distMm = (Math.hypot(p.x2 - p.x1, p.y2 - p.y1) * vp.mmPerPx).toFixed(1);
+          if (p.type === "linear") p.label = `${distMm} mm`;
+          else if (p.type === "bidir") p.label = `${distMm} x ${(Number(distMm) * 0.7).toFixed(1)} mm`;
+          else if (p.type === "roi") p.label = `${distMm} mm (9 HU)`;
+          else p.label = "Lesion";
+          renderAll();
+        });
+        window.addEventListener("mouseup", () => {
+          if (!dragState || dragState.vpId !== vp.id) return;
+          const p = dragState.preview;
+          if (Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 6) {
+            annotations[vp.id].push(p);
+            undoStack.push(vp.id);
+          }
+          dragState = null;
+          renderAll();
+        });
+      }
+
+      function undo() {
+        const lastVp = undoStack.pop();
+        if (lastVp && annotations[lastVp].length > 0) {
+          annotations[lastVp].pop();
+          renderAll();
+        }
+      }
+      document.getElementById("btn-undo").onclick = undo;
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          undo();
+        }
+      });
+
+      document.getElementById("btn-preset").onclick = () => {
+        const tl = document.getElementById("vp-top_left");
+        const bl = document.getElementById("vp-bottom_left");
+        annotations.top_left.push({ type: "linear", x1: tl.width * 0.30, y1: tl.height * 0.41, x2: tl.width * 0.37, y2: tl.height * 0.45, label: "18.4 mm" });
+        undoStack.push("top_left");
+        annotations.bottom_left.push({ type: "roi", x1: bl.width * 0.30, y1: bl.height * 0.40, x2: bl.width * 0.39, y2: bl.height * 0.50, label: "21.4 mm (9 HU)" });
+        undoStack.push("bottom_left");
+        renderAll();
+      };
+
+      window.addEventListener("resize", renderAll);
+      renderAll();
+    </script>
+  </body>
+</html>

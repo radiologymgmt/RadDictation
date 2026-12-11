@@ -1,0 +1,58 @@
+{
+  "profile_id": "mock_pacs_2x2_default",
+  "vendor_name": "RadScribe Mock PACS (Standard 2x2)",
+  "layout_mode": "2x2",
+  "reference_width_px": 1600,
+  "reference_height_px": 1000,
+  "dpi_scale": 1.0,
+  "window_title_regex": "RadScribe Mock PACS|Sectra|Visage|Horos",
+  "global_phi_redaction_rects": [
+    { "x": 0.0, "y": 0.0, "width": 1.0, "height": 0.04 }
+  ],
+  "viewports": [
+    {
+      "quadrant_id": "top_left",
+      "viewport_rect": { "x": 0.0, "y": 0.04, "width": 0.5, "height": 0.48 },
+      "hud_series_image_rect": { "x": 0.01, "y": 0.80, "width": 0.34, "height": 0.18 },
+      "hud_study_date_rect": { "x": 0.65, "y": 0.02, "width": 0.33, "height": 0.14 },
+      "hud_orientation_left_rect": { "x": 0.0, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "hud_orientation_right_rect": { "x": 0.92, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "phi_redaction_rects": [
+        { "x": 0.0, "y": 0.0, "width": 0.45, "height": 0.10 }
+      ]
+    },
+    {
+      "quadrant_id": "top_right",
+      "viewport_rect": { "x": 0.5, "y": 0.04, "width": 0.5, "height": 0.48 },
+      "hud_series_image_rect": { "x": 0.01, "y": 0.80, "width": 0.34, "height": 0.18 },
+      "hud_study_date_rect": { "x": 0.65, "y": 0.02, "width": 0.33, "height": 0.14 },
+      "hud_orientation_left_rect": { "x": 0.0, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "hud_orientation_right_rect": { "x": 0.92, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "phi_redaction_rects": [
+        { "x": 0.0, "y": 0.0, "width": 0.45, "height": 0.10 }
+      ]
+    },
+    {
+      "quadrant_id": "bottom_left",
+      "viewport_rect": { "x": 0.0, "y": 0.52, "width": 0.5, "height": 0.48 },
+      "hud_series_image_rect": { "x": 0.01, "y": 0.80, "width": 0.34, "height": 0.18 },
+      "hud_study_date_rect": { "x": 0.65, "y": 0.02, "width": 0.33, "height": 0.14 },
+      "hud_orientation_left_rect": { "x": 0.0, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "hud_orientation_right_rect": { "x": 0.92, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "phi_redaction_rects": [
+        { "x": 0.0, "y": 0.0, "width": 0.45, "height": 0.10 }
+      ]
+    },
+    {
+      "quadrant_id": "bottom_right",
+      "viewport_rect": { "x": 0.5, "y": 0.52, "width": 0.5, "height": 0.48 },
+      "hud_series_image_rect": { "x": 0.01, "y": 0.80, "width": 0.34, "height": 0.18 },
+      "hud_study_date_rect": { "x": 0.65, "y": 0.02, "width": 0.33, "height": 0.14 },
+      "hud_orientation_left_rect": { "x": 0.0, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "hud_orientation_right_rect": { "x": 0.92, "y": 0.42, "width": 0.08, "height": 0.16 },
+      "phi_redaction_rects": [
+        { "x": 0.0, "y": 0.0, "width": 0.45, "height": 0.10 }
+      ]
+    }
+  ]
+}

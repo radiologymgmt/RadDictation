@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "QuadrantId": {
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right",
+        "primary"
+      ],
+      "title": "QuadrantId",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Structured TipTap atomic inline node payload stored in ReportDocument.",
+  "properties": {
+    "token_id": {
+      "title": "Token Id",
+      "type": "string"
+    },
+    "marking_id": {
+      "title": "Marking Id",
+      "type": "string"
+    },
+    "prior_marking_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prior Marking Id"
+    },
+    "raw_ocr": {
+      "title": "Raw Ocr",
+      "type": "string"
+    },
+    "canonical_mm": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Canonical Mm"
+    },
+    "display_text": {
+      "title": "Display Text",
+      "type": "string"
+    },
+    "series_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Series Number"
+    },
+    "image_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Number"
+    },
+    "quadrant": {
+      "$ref": "#/$defs/QuadrantId",
+      "default": "top_left"
+    },
+    "citation_text": {
+      "title": "Citation Text",
+      "type": "string"
+    },
+    "delta_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Delta Summary"
+    },
+    "qa_status": {
+      "default": "clean",
+      "enum": [
+        "clean",
+        "warning",
+        "soft_notice",
+        "resolved"
+      ],
+      "title": "Qa Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "marking_id",
+    "raw_ocr",
+    "display_text",
+    "citation_text"
+  ],
+  "title": "MeasurementTokenNode",
+  "type": "object"
+}

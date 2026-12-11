@@ -1,0 +1,37 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "markings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "hud.study_context", "order": "ASCENDING" },
+        { "fieldPath": "client_ts_ms", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "markings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "verified", "order": "ASCENDING" },
+        { "fieldPath": "study_date", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "audit_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "session_id", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "audit_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "action", "order": "ASCENDING" },
+        { "fieldPath": "timestamp", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

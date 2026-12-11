@@ -1,0 +1,323 @@
+"""State store abstraction backed by Google Cloud Firestore (or seeded In-Memory store for local/tests)."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional, Protocol
+
+from radscribe_schemas import (
+    AuditLogEntry,
+    CalibrationProfile,
+    DemoCasePreset,
+    MarkingEvent,
+    ModalityConfig,
+    PairingToken,
+    PriorMarkingRecord,
+    QAConfig,
+    QAFlagEvent,
+    ReportDocument,
+    ReportTemplate,
+    RuntimeFlags,
+    Session,
+    UsageTelemetryEvent,
+    UserProfile,
+    UserRole,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+SEEDS_DIR = REPO_ROOT / "seeds"
+
+
+class StateStore(Protocol):
+    def get_runtime_flags(self) -> RuntimeFlags: ...
+    def set_runtime_flags(self, flags: RuntimeFlags) -> RuntimeFlags: ...
+    def get_qa_config(self) -> QAConfig: ...
+    def set_qa_config(self, cfg: QAConfig) -> QAConfig: ...
+
+    def list_users(self) -> list[UserProfile]: ...
+    def get_user(self, user_id: str) -> Optional[UserProfile]: ...
+    def upsert_user(self, user: UserProfile) -> UserProfile: ...
+
+    def save_pairing_token(self, token: PairingToken) -> PairingToken: ...
+    def get_pairing_token(self, code: str) -> Optional[PairingToken]: ...
+    def list_pairing_tokens(self) -> list[PairingToken]: ...
+    def save_paired_device(self, workstation_id: str, record: dict[str, Any]) -> None: ...
+    def get_paired_device(self, workstation_id: str) -> Optional[dict[str, Any]]: ...
+    def list_paired_devices(self) -> list[dict[str, Any]]: ...
+
+    def upsert_session(self, session: Session) -> Session: ...
+    def get_session(self, session_id: str) -> Optional[Session]: ...
+    def list_sessions(self) -> list[Session]: ...
+
+    def upsert_marking(self, marking: MarkingEvent) -> MarkingEvent: ...
+    def get_marking(self, session_id: str, marking_id: str) -> Optional[MarkingEvent]: ...
+    def list_markings(self, session_id: str) -> list[MarkingEvent]: ...
+
+    def upsert_prior_marking(self, prior: PriorMarkingRecord) -> PriorMarkingRecord: ...
+    def get_prior_marking(self, study_id: str, prior_marking_id: str) -> Optional[PriorMarkingRecord]: ...
+    def list_prior_markings(self, study_id: Optional[str] = None) -> list[PriorMarkingRecord]: ...
+
+    def upsert_qa_flag(self, flag: QAFlagEvent) -> QAFlagEvent: ...
+    def list_qa_flags(self, session_id: str) -> list[QAFlagEvent]: ...
+
+    def list_templates(self) -> list[ReportTemplate]: ...
+    def get_template(self, template_id: str) -> Optional[ReportTemplate]: ...
+    def upsert_template(self, template: ReportTemplate) -> ReportTemplate: ...
+
+    def upsert_report(self, report: ReportDocument) -> ReportDocument: ...
+    def get_report(self, session_id: str) -> Optional[ReportDocument]: ...
+
+    def list_modalities(self) -> list[ModalityConfig]: ...
+    def upsert_modality(self, modality: ModalityConfig) -> ModalityConfig: ...
+
+    def list_calibrations(self) -> list[CalibrationProfile]: ...
+    def upsert_calibration(self, profile: CalibrationProfile) -> CalibrationProfile: ...
+
+    def list_demo_cases(self) -> list[DemoCasePreset]: ...
+    def upsert_demo_case(self, case: DemoCasePreset) -> DemoCasePreset: ...
+
+    def append_audit_log(self, entry: AuditLogEntry) -> AuditLogEntry: ...
+    def list_audit_logs(self, limit: int = 200) -> list[AuditLogEntry]: ...
+
+    def record_usage(self, event: UsageTelemetryEvent) -> UsageTelemetryEvent: ...
+    def list_usage(self) -> list[UsageTelemetryEvent]: ...
+
+
+class InMemoryStateStore:
+    """Seeded in-memory repository for unit tests and zero-dependency local dev."""
+
+    def __init__(self, load_seeds: bool = True) -> None:
+        self._runtime_flags = RuntimeFlags(ai_enabled=False, ai_enabled_until=None)
+        self._qa_config = QAConfig()
+        self._users: dict[str, UserProfile] = {
+            "admin_demo": UserProfile(
+                user_id="admin_demo",
+                email="admin@radscribe.local",
+                display_name="Dr. Elena Vance (Admin & Presenter)",
+                roles=[UserRole.SUPER_ADMIN, UserRole.DEMO_PRESENTER, UserRole.RADIOLOGIST, UserRole.DATASET_CURATOR],
+                created_at=datetime.now(timezone.utc),
+            ),
+            "rad_demo": UserProfile(
+                user_id="rad_demo",
+                email="radiologist@radscribe.local",
+                display_name="Dr. Marcus Chen (Body Imaging)",
+                roles=[UserRole.RADIOLOGIST],
+                created_at=datetime.now(timezone.utc),
+            ),
+        }
+        self._pairing_tokens: dict[str, PairingToken] = {}
+        self._paired_devices: dict[str, dict[str, Any]] = {}
+        self._sessions: dict[str, Session] = {}
+        self._markings: dict[str, dict[str, MarkingEvent]] = {}
+        self._priors: dict[str, dict[str, PriorMarkingRecord]] = {}
+        self._qa_flags: dict[str, dict[str, QAFlagEvent]] = {}
+        self._templates: dict[str, ReportTemplate] = {}
+        self._reports: dict[str, ReportDocument] = {}
+        self._modalities: dict[str, ModalityConfig] = {}
+        self._calibrations: dict[str, CalibrationProfile] = {}
+        self._demo_cases: dict[str, DemoCasePreset] = {}
+        self._audit_logs: list[AuditLogEntry] = []
+        self._usage: list[UsageTelemetryEvent] = []
+
+        if load_seeds and SEEDS_DIR.exists():
+            self._load_seeds()
+
+    def _load_seeds(self) -> None:
+        rf_path = SEEDS_DIR / "runtime_flags.json"
+        if rf_path.exists():
+            self._runtime_flags = RuntimeFlags.model_validate_json(rf_path.read_text("utf-8"))
+
+        tpl_path = SEEDS_DIR / "ct_cap_template.json"
+        if tpl_path.exists():
+            tpl = ReportTemplate.model_validate_json(tpl_path.read_text("utf-8"))
+            self._templates[tpl.template_id] = tpl
+
+        mod_path = SEEDS_DIR / "modalities.json"
+        if mod_path.exists():
+            for raw in json.loads(mod_path.read_text("utf-8")):
+                mod = ModalityConfig.model_validate(raw)
+                self._modalities[mod.modality_id] = mod
+
+        cal_path = SEEDS_DIR / "calibration_mock_pacs_2x2.json"
+        if cal_path.exists():
+            cal = CalibrationProfile.model_validate_json(cal_path.read_text("utf-8"))
+            self._calibrations[cal.profile_id] = cal
+
+        case_path = SEEDS_DIR / "demo_case_ct_cap_01.json"
+        if case_path.exists():
+            case = DemoCasePreset.model_validate_json(case_path.read_text("utf-8"))
+            self._demo_cases[case.case_id] = case
+            for pm in case.prior_markings:
+                self.upsert_prior_marking(pm)
+
+    def get_runtime_flags(self) -> RuntimeFlags:
+        return self._runtime_flags
+
+    def set_runtime_flags(self, flags: RuntimeFlags) -> RuntimeFlags:
+        self._runtime_flags = flags
+        return flags
+
+    def get_qa_config(self) -> QAConfig:
+        return self._qa_config
+
+    def set_qa_config(self, cfg: QAConfig) -> QAConfig:
+        self._qa_config = cfg
+        return cfg
+
+    def list_users(self) -> list[UserProfile]:
+        return list(self._users.values())
+
+    def get_user(self, user_id: str) -> Optional[UserProfile]:
+        return self._users.get(user_id)
+
+    def upsert_user(self, user: UserProfile) -> UserProfile:
+        self._users[user.user_id] = user
+        return user
+
+    def save_pairing_token(self, token: PairingToken) -> PairingToken:
+        self._pairing_tokens[token.code] = token
+        return token
+
+    def get_pairing_token(self, code: str) -> Optional[PairingToken]:
+        return self._pairing_tokens.get(code)
+
+    def list_pairing_tokens(self) -> list[PairingToken]:
+        return list(self._pairing_tokens.values())
+
+    def save_paired_device(self, workstation_id: str, record: dict[str, Any]) -> None:
+        self._paired_devices[workstation_id] = record
+
+    def get_paired_device(self, workstation_id: str) -> Optional[dict[str, Any]]:
+        return self._paired_devices.get(workstation_id)
+
+    def list_paired_devices(self) -> list[dict[str, Any]]:
+        return list(self._paired_devices.values())
+
+    def upsert_session(self, session: Session) -> Session:
+        self._sessions[session.session_id] = session
+        return session
+
+    def get_session(self, session_id: str) -> Optional[Session]:
+        return self._sessions.get(session_id)
+
+    def list_sessions(self) -> list[Session]:
+        return list(self._sessions.values())
+
+    def upsert_marking(self, marking: MarkingEvent) -> MarkingEvent:
+        self._markings.setdefault(marking.session_id, {})[marking.marking_id] = marking
+        return marking
+
+    def get_marking(self, session_id: str, marking_id: str) -> Optional[MarkingEvent]:
+        return self._markings.get(session_id, {}).get(marking_id)
+
+    def list_markings(self, session_id: str) -> list[MarkingEvent]:
+        items = list(self._markings.get(session_id, {}).values())
+        return sorted(items, key=lambda m: (m.client_ts_ms, m.sequence_num))
+
+    def upsert_prior_marking(self, prior: PriorMarkingRecord) -> PriorMarkingRecord:
+        self._priors.setdefault(prior.study_id, {})[prior.prior_marking_id] = prior
+        return prior
+
+    def get_prior_marking(self, study_id: str, prior_marking_id: str) -> Optional[PriorMarkingRecord]:
+        return self._priors.get(study_id, {}).get(prior_marking_id)
+
+    def list_prior_markings(self, study_id: Optional[str] = None) -> list[PriorMarkingRecord]:
+        if study_id:
+            return list(self._priors.get(study_id, {}).values())
+        results: list[PriorMarkingRecord] = []
+        for study_map in self._priors.values():
+            results.extend(study_map.values())
+        return results
+
+    def upsert_qa_flag(self, flag: QAFlagEvent) -> QAFlagEvent:
+        self._qa_flags.setdefault(flag.session_id, {})[flag.flag_id] = flag
+        return flag
+
+    def list_qa_flags(self, session_id: str) -> list[QAFlagEvent]:
+        return list(self._qa_flags.get(session_id, {}).values())
+
+    def list_templates(self) -> list[ReportTemplate]:
+        return list(self._templates.values())
+
+    def get_template(self, template_id: str) -> Optional[ReportTemplate]:
+        return self._templates.get(template_id)
+
+    def upsert_template(self, template: ReportTemplate) -> ReportTemplate:
+        self._templates[template.template_id] = template
+        return template
+
+    def upsert_report(self, report: ReportDocument) -> ReportDocument:
+        self._reports[report.session_id] = report
+        return report
+
+    def get_report(self, session_id: str) -> Optional[ReportDocument]:
+        return self._reports.get(session_id)
+
+    def list_modalities(self) -> list[ModalityConfig]:
+        return list(self._modalities.values())
+
+    def upsert_modality(self, modality: ModalityConfig) -> ModalityConfig:
+        self._modalities[modality.modality_id] = modality
+        return modality
+
+    def list_calibrations(self) -> list[CalibrationProfile]:
+        return list(self._calibrations.values())
+
+    def upsert_calibration(self, profile: CalibrationProfile) -> CalibrationProfile:
+        self._calibrations[profile.profile_id] = profile
+        return profile
+
+    def list_demo_cases(self) -> list[DemoCasePreset]:
+        return list(self._demo_cases.values())
+
+    def upsert_demo_case(self, case: DemoCasePreset) -> DemoCasePreset:
+        self._demo_cases[case.case_id] = case
+        return case
+
+    def append_audit_log(self, entry: AuditLogEntry) -> AuditLogEntry:
+        """Append-only: entries are never updated or deleted."""
+        self._audit_logs.append(entry)
+        return entry
+
+    def list_audit_logs(self, limit: int = 200) -> list[AuditLogEntry]:
+        return list(reversed(self._audit_logs[-limit:]))
+
+    def record_usage(self, event: UsageTelemetryEvent) -> UsageTelemetryEvent:
+        self._usage.append(event)
+        return event
+
+    def list_usage(self) -> list[UsageTelemetryEvent]:
+        return list(self._usage)
+
+
+class GoogleFirestoreStateStore(InMemoryStateStore):
+    """Firestore-backed store for GCP Cloud Run and Firestore Emulator.
+
+    Writes directly to Firestore collections matching infra/firebase/firestore.rules.
+    """
+
+    def __init__(self, project_id: str) -> None:
+        from google.cloud import firestore  # type: ignore
+
+        super().__init__(load_seeds=False)
+        self._db = firestore.Client(project=project_id)
+
+    def get_runtime_flags(self) -> RuntimeFlags:
+        snap = self._db.collection("system_config").document("runtime_flags").get()
+        if not snap.exists:
+            return RuntimeFlags(ai_enabled=False, ai_enabled_until=None)
+        return RuntimeFlags.model_validate(snap.to_dict())
+
+    def set_runtime_flags(self, flags: RuntimeFlags) -> RuntimeFlags:
+        self._db.collection("system_config").document("runtime_flags").set(flags.model_dump(mode="json"))
+        return flags
+
+    def append_audit_log(self, entry: AuditLogEntry) -> AuditLogEntry:
+        self._db.collection("audit_logs").document(entry.entry_id).create(entry.model_dump(mode="json"))
+        return entry
+
+    def list_audit_logs(self, limit: int = 200) -> list[AuditLogEntry]:
+        docs = self._db.collection("audit_logs").order_by("timestamp", direction="DESCENDING").limit(limit).stream()
+        return [AuditLogEntry.model_validate(d.to_dict()) for d in docs]

@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "RadiologistPreferences": {
+      "additionalProperties": false,
+      "properties": {
+        "preferred_length_unit": {
+          "default": "mm",
+          "enum": [
+            "mm",
+            "cm"
+          ],
+          "title": "Preferred Length Unit",
+          "type": "string"
+        },
+        "decimal_places": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Decimal Places",
+          "type": "integer"
+        },
+        "citation_format": {
+          "default": "long",
+          "description": "long: (Series 4, Image 112) | short: (Se 4, Im 112)",
+          "enum": [
+            "long",
+            "short"
+          ],
+          "title": "Citation Format",
+          "type": "string"
+        },
+        "custom_macros": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Custom Macros",
+          "type": "object"
+        }
+      },
+      "title": "RadiologistPreferences",
+      "type": "object"
+    },
+    "UserRole": {
+      "enum": [
+        "super_admin",
+        "demo_presenter",
+        "radiologist",
+        "dataset_curator"
+      ],
+      "title": "UserRole",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "user_id": {
+      "title": "User Id",
+      "type": "string"
+    },
+    "email": {
+      "title": "Email",
+      "type": "string"
+    },
+    "display_name": {
+      "title": "Display Name",
+      "type": "string"
+    },
+    "roles": {
+      "items": {
+        "$ref": "#/$defs/UserRole"
+      },
+      "title": "Roles",
+      "type": "array"
+    },
+    "active": {
+      "default": true,
+      "title": "Active",
+      "type": "boolean"
+    },
+    "preferences": {
+      "$ref": "#/$defs/RadiologistPreferences"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    }
+  },
+  "required": [
+    "user_id",
+    "email",
+    "display_name"
+  ],
+  "title": "UserProfile",
+  "type": "object"
+}

@@ -1,0 +1,53 @@
+services:
+  firestore-emulator:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: gcloud beta emulators firestore start --host-port=0.0.0.0:8080
+    ports:
+      - "8080:8080"
+
+  fake-gcs:
+    image: fsouza/fake-gcs-server:latest
+    command: ["-scheme", "http", "-port", "4443", "-public-host", "localhost:4443"]
+    ports:
+      - "4443:4443"
+
+  cloud-orchestrator:
+    build:
+      context: .
+      dockerfile: apps/cloud-orchestrator/Dockerfile
+    environment:
+      - RADSCRIBE_ENV=local
+      - USE_FIRESTORE_EMULATOR=true
+      - FIRESTORE_EMULATOR_HOST=firestore-emulator:8080
+      - GCS_EMULATOR_HOST=http://fake-gcs:4443
+      - GCP_PROJECT_ID=radscribe-demo-project
+      - AUTH_DEV_BYPASS=true
+      - USE_MOCK_AI_ADAPTERS=true
+      - ORCHESTRATOR_CORS_ORIGINS=http://localhost:3000,http://localhost:3002
+    ports:
+      - "8000:8000"
+    depends_on:
+      - firestore-emulator
+      - fake-gcs
+
+  mock-pacs:
+    build:
+      context: .
+      dockerfile: apps/mock-pacs/Dockerfile
+    ports:
+      - "3002:3002"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      - NEXT_PUBLIC_ORCHESTRATOR_URL=http://localhost:8000
+      - NEXT_PUBLIC_AGENT_WS_URL=ws://127.0.0.1:8765/ws
+      - NEXT_PUBLIC_MOCK_PACS_URL=http://localhost:3002
+      - NEXT_PUBLIC_USE_EMULATORS=true
+    ports:
+      - "3000:3000"
+    depends_on:
+      - cloud-orchestrator
+      - mock-pacs

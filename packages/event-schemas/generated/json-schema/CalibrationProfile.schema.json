@@ -1,0 +1,178 @@
+{
+  "$defs": {
+    "LayoutMode": {
+      "enum": [
+        "2x2",
+        "1x2",
+        "1x1"
+      ],
+      "title": "LayoutMode",
+      "type": "string"
+    },
+    "NormalizedRect": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Height",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "NormalizedRect",
+      "type": "object"
+    },
+    "QuadrantId": {
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right",
+        "primary"
+      ],
+      "title": "QuadrantId",
+      "type": "string"
+    },
+    "ViewportCalibration": {
+      "additionalProperties": false,
+      "properties": {
+        "quadrant_id": {
+          "$ref": "#/$defs/QuadrantId"
+        },
+        "viewport_rect": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "hud_series_image_rect": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "hud_study_date_rect": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "hud_orientation_left_rect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NormalizedRect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hud_orientation_right_rect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NormalizedRect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "phi_redaction_rects": {
+          "items": {
+            "$ref": "#/$defs/NormalizedRect"
+          },
+          "title": "Phi Redaction Rects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "quadrant_id",
+        "viewport_rect",
+        "hud_series_image_rect",
+        "hud_study_date_rect"
+      ],
+      "title": "ViewportCalibration",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Window-relative normalized (0.0-1.0) PACS calibration profile, DPI-aware.",
+  "properties": {
+    "profile_id": {
+      "minLength": 2,
+      "title": "Profile Id",
+      "type": "string"
+    },
+    "vendor_name": {
+      "title": "Vendor Name",
+      "type": "string"
+    },
+    "layout_mode": {
+      "$ref": "#/$defs/LayoutMode",
+      "default": "2x2"
+    },
+    "reference_width_px": {
+      "default": 1920,
+      "minimum": 320,
+      "title": "Reference Width Px",
+      "type": "integer"
+    },
+    "reference_height_px": {
+      "default": 1080,
+      "minimum": 240,
+      "title": "Reference Height Px",
+      "type": "integer"
+    },
+    "dpi_scale": {
+      "default": 1.0,
+      "maximum": 4.0,
+      "minimum": 0.5,
+      "title": "Dpi Scale",
+      "type": "number"
+    },
+    "window_title_regex": {
+      "default": "RadScribe Mock PACS|Sectra|Visage|Horos",
+      "title": "Window Title Regex",
+      "type": "string"
+    },
+    "global_phi_redaction_rects": {
+      "items": {
+        "$ref": "#/$defs/NormalizedRect"
+      },
+      "title": "Global Phi Redaction Rects",
+      "type": "array"
+    },
+    "viewports": {
+      "items": {
+        "$ref": "#/$defs/ViewportCalibration"
+      },
+      "minItems": 1,
+      "title": "Viewports",
+      "type": "array"
+    }
+  },
+  "required": [
+    "profile_id",
+    "vendor_name",
+    "viewports"
+  ],
+  "title": "CalibrationProfile",
+  "type": "object"
+}

@@ -1,0 +1,70 @@
+[
+  {
+    "modality_id": "CT_CAP",
+    "display_name": "CT Chest, Abdomen & Pelvis (CT CAP)",
+    "description": "Default thoracic, abdominal, and pelvic CT protocol with linear/bidirectional calipers and Hounsfield Unit ROI parsing.",
+    "supported_layouts": ["2x2", "1x2", "1x1"],
+    "hud_regex": {
+      "series": "(?:Se|Ser|Series)\\s*[:#]?\\s*(\\d+)",
+      "image": "(?:Im|Img|Image)\\s*[:#]?\\s*(\\d+)",
+      "study_date": "(\\d{4}[-/]\\d{2}[-/]\\d{2}|\\d{2}[-/]\\d{2}[-/]\\d{4})",
+      "slice_location": "(?:Loc|Pos|Z)\\s*[:=]?\\s*(-?\\d+(?:\\.\\d+)?)",
+      "measurement": "(\\d+(?:\\.\\d+)?)\\s*(?:[x×]\\s*(\\d+(?:\\.\\d+)?)\\s*)?(mm2|cm2|mm|cm|HU)\\b",
+      "orientation": "\\b([RLAPSIHF])\\b"
+    },
+    "section_routing_keywords": {
+      "lungs_airways": ["nodule", "lung", "pulmonary", "rul", "rml", "rll", "lul", "lll", "bronchus", "consolidation", "ground-glass"],
+      "pleura_mediastinum": ["pleural", "effusion", "mediastinal", "hilar", "subcarinal", "paratracheal"],
+      "heart_great_vessels": ["aorta", "aortic", "pericardial", "heart", "pulmonary artery", "ventricle"],
+      "liver_biliary": ["liver", "hepatic", "gallbladder", "biliary", "segment", "cyst", "hemangioma"],
+      "pancreas_spleen": ["pancreas", "pancreatic", "spleen", "splenic"],
+      "adrenals_kidneys": ["adrenal", "kidney", "renal", "hydronephrosis", "calculus", "stone"],
+      "gi_peritoneum": ["bowel", "colon", "appendix", "stomach", "peritoneal", "ascites", "mesenteric"],
+      "pelvis_bladder": ["bladder", "pelvic", "uterus", "ovary", "adnexa", "prostate"],
+      "vasculature_lymph_nodes": ["lymph node", "adenopathy", "retroperitoneal", "iliac", "ivc"],
+      "bones_soft_tissues": ["spine", "vertebral", "rib", "osseous", "bone", "sclerotic", "lytic", "hernia"]
+    },
+    "default_template_id": "ct_cap_default",
+    "enabled": true
+  },
+  {
+    "modality_id": "MRI_BRAIN",
+    "display_name": "MRI Brain (Extensible Example)",
+    "description": "Modular MRI protocol adding TR/TE HUD recognition and neuro anatomical routing.",
+    "supported_layouts": ["2x2", "1x2", "1x1"],
+    "hud_regex": {
+      "series": "(?:Se|Ser|Series)\\s*[:#]?\\s*(\\d+)",
+      "image": "(?:Im|Img|Image)\\s*[:#]?\\s*(\\d+)",
+      "study_date": "(\\d{4}[-/]\\d{2}[-/]\\d{2})",
+      "slice_location": "(?:TR|TE|Loc)\\s*[:=]?\\s*(-?\\d+(?:\\.\\d+)?)",
+      "measurement": "(\\d+(?:\\.\\d+)?)\\s*(?:[x×]\\s*(\\d+(?:\\.\\d+)?)\\s*)?(mm2|cm2|mm|cm)\\b",
+      "orientation": "\\b([RLAPSIHF])\\b"
+    },
+    "section_routing_keywords": {
+      "parenchyma": ["frontal", "parietal", "temporal", "occipital", "cerebellar", "brainstem"],
+      "ventricles": ["ventricle", "hydrocephalus", "midline shift"]
+    },
+    "default_template_id": "ct_cap_default",
+    "enabled": true
+  },
+  {
+    "modality_id": "ULTRASOUND_ABD",
+    "display_name": "Ultrasound Abdomen / Doppler (Extensible Example)",
+    "description": "Modular ultrasound protocol adding velocity (cm/s) and resistive index (ratio) parsing.",
+    "supported_layouts": ["1x2", "1x1"],
+    "hud_regex": {
+      "series": "(?:Se|Ser|Series)\\s*[:#]?\\s*(\\d+)",
+      "image": "(?:Im|Img|Image)\\s*[:#]?\\s*(\\d+)",
+      "study_date": "(\\d{4}[-/]\\d{2}[-/]\\d{2})",
+      "slice_location": "(?:Depth|D)\\s*[:=]?\\s*(-?\\d+(?:\\.\\d+)?)",
+      "measurement": "(\\d+(?:\\.\\d+)?)\\s*(?:[x×]\\s*(\\d+(?:\\.\\d+)?)\\s*)?(cm/s|mm|cm|ratio)\\b",
+      "orientation": "\\b([RLAPSIHF])\\b"
+    },
+    "section_routing_keywords": {
+      "liver_biliary": ["liver", "cbd", "portal vein", "gallbladder"],
+      "adrenals_kidneys": ["kidney", "renal", "doppler", "ri", "vps"]
+    },
+    "default_template_id": "ct_cap_default",
+    "enabled": true
+  }
+]

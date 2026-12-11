@@ -1,0 +1,57 @@
+{
+  "additionalProperties": false,
+  "description": "Global fail-closed AI kill-switch stored at Firestore system_config/runtime_flags.",
+  "properties": {
+    "ai_enabled": {
+      "default": false,
+      "title": "Ai Enabled",
+      "type": "boolean"
+    },
+    "ai_enabled_until": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Explicit UTC expiration timestamp. Backend fails closed when now >= ai_enabled_until.",
+      "title": "Ai Enabled Until"
+    },
+    "auto_shutoff_minutes": {
+      "default": 60,
+      "maximum": 480,
+      "minimum": 5,
+      "title": "Auto Shutoff Minutes",
+      "type": "integer"
+    },
+    "active_modality": {
+      "default": "CT_CAP",
+      "title": "Active Modality",
+      "type": "string"
+    },
+    "updated_by": {
+      "default": "system_seed",
+      "title": "Updated By",
+      "type": "string"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated At"
+    }
+  },
+  "title": "RuntimeFlags",
+  "type": "object"
+}

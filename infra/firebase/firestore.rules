@@ -1,0 +1,977 @@
+rules_version = '2';
+
+// ============================================================================
+// RadScribe Platform — Cloud Firestore Security Rules (v2.0.0)
+// Strictly Non-SaMD Radiology Workflow Documentation & Provenance
+// ============================================================================
+//
+// Assumed Data Model
+// ============================================================================
+//
+// Authentication & Authority Source:
+//   - Identity Platform / Firebase Auth JWT custom claims ONLY:
+//       request.auth.token.roles: list<string> containing any of:
+//         'super_admin', 'demo_presenter', 'radiologist', 'dataset_curator'
+//   - Client-supplied document fields (e.g. users/{uid}.roles) are NEVER used
+//     as an authorization authority source.
+//
+// Collection: system_config
+// Document ID: runtime_flags (singleton fail-closed AI kill-switch)
+// Fields:
+//   - ai_enabled: bool (required) - global AI master switch
+//   - ai_enabled_until: timestamp | ISO-8601 string | null (REQUIRED non-null
+//       when ai_enabled == true; fail-closed expiration gate)
+//   - auto_shutoff_minutes: int (required, 5..480) - auto-shutoff duration
+//   - active_modality: string (required, 2..64 chars) - active modality ID
+//   - updated_by: string (required, == request.auth.uid, 1..128 chars)
+//   - updated_at: timestamp | ISO-8601 string | null (optional)
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields (contains PII — email; strictly owner or admin/presenter readable):
+//   - user_id: string (required, == userId, 1..128 chars, IMMUTABLE)
+//   - email: string (required, valid email format, 3..254 chars)
+//   - display_name: string (required, 1..120 chars)
+//   - roles: list<UserRole> (required, 1..4 valid roles; self-update FORBIDDEN)
+//   - active: bool (required; self-update FORBIDDEN)
+//   - preferences: map<RadiologistPreferences> (optional; sole self-mutable field)
+//       - preferred_length_unit: 'mm' | 'cm'
+//       - decimal_places: int (0..2)
+//       - citation_format: 'long' | 'short'
+//       - custom_macros: map (optional, <= 50 entries)
+//   - created_at: timestamp | ISO-8601 string | null (optional, IMMUTABLE)
+//
+// Collection: sessions
+// Document ID: {sessionId}
+// Fields:
+//   - session_id: string (required, == sessionId, 1..128 chars, IMMUTABLE)
+//   - radiologist_user_id: string (required, 1..128 chars, IMMUTABLE)
+//   - workstation_id: string | null (optional, <= 128 chars)
+//   - modality_id: string (required, 2..64 chars)
+//   - template_id: string (required, 1..128 chars)
+//   - demo_case_id: string | null (optional, <= 128 chars)
+//   - prior_study_id: string | null (optional, <= 128 chars)
+//   - status: 'active' | 'paused' | 'signed_off' | 'archived' (required)
+//   - unlinked_marking_queue: list<string> (optional, <= 500 items)
+//   - created_at: timestamp | ISO-8601 string | null (optional, IMMUTABLE)
+//   - updated_at: timestamp | ISO-8601 string | null (optional)
+//
+// Subcollection: sessions/{sessionId}/markings/{markingId}
+// Fields (MarkingEvent extending EventEnvelope):
+//   - event_id: string (required, 1..128 chars, IMMUTABLE)
+//   - schema_version: string (required, 1..32 chars)
+//   - event_type: 'marking.created' | 'marking.updated' | 'marking.deleted'
+//   - session_id: string (required, == sessionId, IMMUTABLE)
+//   - workstation_id: string (required, 1..128 chars, IMMUTABLE)
+//   - sequence_num: int (required, >= 0)
+//   - client_ts_ms: int (required, >= 0, IMMUTABLE)
+//   - server_ts_ms: int | null (optional, >= 0)
+//   - marking_id: string (required, == markingId, 1..128 chars, IMMUTABLE)
+//   - quadrant: 'top_left'|'top_right'|'bottom_left'|'bottom_right'|'primary'
+//   - primitive_type: 'linear_caliper'|'bidirectional_caliper'|
+//       'roi_polygon_or_ellipse'|'arrow_pointer'|'text_callout'
+//   - measurement: map<MeasurementValue> | null (optional)
+//   - user_label: string | null (optional, <= 500 chars)
+//   - hud: map<HudMetadata> | null (optional)
+//   - bbox_normalized: map<NormalizedRect> | null (optional)
+//   - centroid_normalized: map<NormalizedPoint> | null (optional)
+//   - estimated_side: 'left' | 'right' | 'midline' | 'unknown' (required)
+//   - ocr_latency_ms: number | null (optional, 0..600000)
+//   - cited_in_report: bool (required)
+//   - linked_prior_id: string | null (optional, <= 128 chars)
+//
+// Subcollection: sessions/{sessionId}/qa_flags/{flagId}
+// Fields (QAFlagEvent extending EventEnvelope):
+//   - event_id, schema_version, session_id (== sessionId), workstation_id,
+//     sequence_num, client_ts_ms, server_ts_ms (EventEnvelope)
+//   - event_type: 'qa.flag_raised' | 'qa.flag_resolved' (required)
+//   - flag_id: string (required, == flagId, 1..128 chars, IMMUTABLE)
+//   - rule_type: 'numeric_mismatch'|'unit_mismatch'|'laterality_soft_check'|
+//       'unreferenced_caliper'|'missing_citation' (required, IMMUTABLE)
+//   - severity: 'warning' | 'soft_notice' (required)
+//   - marking_id: string | null (optional, <= 128 chars)
+//   - message: string (required, 1..1000 chars)
+//   - dictated_text: string | null (optional, <= 2000 chars)
+//   - dictated_value_mm: number | null (optional, 0..100000)
+//   - caliper_value_mm: number | null (optional, 0..100000)
+//   - caliper_display: string | null (optional, <= 128 chars)
+//   - resolution: 'pending'|'accept_caliper'|'keep_dictated'|'dismissed'
+//   - resolved_by: string | null (optional, <= 128 chars; required when resolved)
+//   - resolved_at: timestamp | ISO-8601 string | null (optional)
+//
+// Subcollection: sessions/{sessionId}/reports/{reportId}
+// Fields (ReportDocument):
+//   - report_id: string (required, == reportId, 1..128 chars, IMMUTABLE)
+//   - session_id: string (required, == sessionId, 1..128 chars, IMMUTABLE)
+//   - template_id: string (required, 1..128 chars)
+//   - modality_id: string (required, 2..64 chars)
+//   - author_user_id: string (required, 1..128 chars, IMMUTABLE)
+//   - section_contents: map<string, string> (required, <= 50 sections)
+//   - tokens: list<MeasurementTokenNode> (required, <= 500 tokens)
+//   - signed_off: bool (required; cannot revert true -> false unless super_admin)
+//   - signed_off_at: timestamp | ISO-8601 string | null (required when signed_off)
+//   - updated_at: timestamp | ISO-8601 string | null (optional)
+//
+// Subcollection: prior_studies/{studyId}/markings/{priorMarkingId}
+// (Note: prior_studies/{studyId} may be a virtual container document.)
+// Fields (PriorMarkingRecord):
+//   - prior_marking_id: string (required, == priorMarkingId, 1..128, IMMUTABLE)
+//   - event_type: 'prior.finding_indexed' | 'prior.finding_verified' (required)
+//   - study_id: string (required, == studyId, 1..128 chars, IMMUTABLE)
+//   - study_date: string (required, ISO YYYY-MM-DD, 10..32 chars)
+//   - modality: string (required, 2..64 chars)
+//   - anatomy_section: string | null (optional, <= 128 chars)
+//   - series_number: int | null (optional, 0..1000000)
+//   - image_number: int | null (optional, 0..1000000)
+//   - primitive_type: PrimitiveType (required)
+//   - measurement: map<MeasurementValue> (required)
+//   - user_label: string | null (optional, <= 500 chars)
+//   - source_artifact_uri: string | null (optional, gs:// or https://, <= 512)
+//   - extraction_method: 'dicom_sr'|'dicom_gsps'|'gemini_ocr'|'manual_entry'
+//   - verified: bool (required; HUMAN VERIFICATION GATE: if true, requires
+//       verified_by == request.auth.uid && verified_at != null)
+//   - verified_by: string | null (optional unless verified == true)
+//   - verified_at: timestamp | ISO-8601 string | null (optional unless verified)
+//
+// Collection: report_templates/{templateId} (ReportTemplate)
+// Collection: modalities/{modalityId} (ModalityConfig)
+// Collection: calibration_profiles/{profileId} (CalibrationProfile)
+// Collection: demo_cases/{caseId} (DemoCasePreset)
+//
+// Collection: audit_logs/{entryId} (CRITICAL APPEND-ONLY PROVENANCE LOG)
+// Fields (AuditLogEntry):
+//   - entry_id: string (required, == entryId, 1..128 chars)
+//   - timestamp: timestamp | ISO-8601 string (required)
+//   - actor_user_id: string (required, == request.auth.uid, 1..128 chars)
+//   - actor_roles: list<UserRole> (optional, subset of request.auth.token.roles)
+//   - action: string (required, 3..128 chars, safe identifier characters)
+//   - session_id: string | null (optional, <= 128 chars)
+//   - workstation_id: string | null (optional, <= 128 chars)
+//   - ai_enabled_at_event: bool (required)
+//   - details: map (optional, <= 32 keys)
+//   - IMMUTABILITY: update and delete are STRICTLY DENIED for all clients.
+//
+// Collection: usage_telemetry/{usageId} (UsageTelemetryEvent)
+//   - Read: super_admin or demo_presenter only.
+//   - Write: STRICTLY DENIED from client SDKs (backend Admin SDK only).
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Core Auth & RBAC Helper Functions (Trusted Custom Claims Only)
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function getRoles() {
+      return isAuthenticated() &&
+             ('roles' in request.auth.token) &&
+             request.auth.token.roles is list
+             ? request.auth.token.roles
+             : [];
+    }
+
+    function hasRole(role) {
+      return role in getRoles();
+    }
+
+    function hasAnyRadScribeRole() {
+      return isAuthenticated() &&
+             getRoles().hasAny([
+               'super_admin',
+               'demo_presenter',
+               'radiologist',
+               'dataset_curator'
+             ]);
+    }
+
+    function isSuperAdmin() {
+      return hasRole('super_admin');
+    }
+
+    function isAdminOrPresenter() {
+      return isAuthenticated() &&
+             getRoles().hasAny(['super_admin', 'demo_presenter']);
+    }
+
+    function isCuratorOrAbove() {
+      return isAuthenticated() &&
+             getRoles().hasAny(['super_admin', 'demo_presenter', 'dataset_curator']);
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+             resource.data.radiologist_user_id == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return !('radiologist_user_id' in request.resource.data) ||
+             request.resource.data.radiologist_user_id == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('radiologist_user_id' in request.resource.data) ||
+             request.resource.data.radiologist_user_id == resource.data.radiologist_user_id;
+    }
+
+    // ========================================================================
+    // Generic Schema, Type, Size & Temporal Validation Helpers
+    // ========================================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidArtifactUri(uri) {
+      return uri is string &&
+             uri.size() >= 6 &&
+             uri.size() <= 512 &&
+             !uri.matches(".*\\.\\..*") &&
+             (uri.matches("^gs://[a-zA-Z0-9._/-]+$") || uri.matches("^https://.*"));
+    }
+
+    function isValidIsoDateOnly(dateStr) {
+      return dateStr is string &&
+             dateStr.size() >= 10 &&
+             dateStr.size() <= 32 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})?)?$");
+    }
+
+    function isValidIsoTimestamp(tsStr) {
+      return tsStr is string &&
+             tsStr.size() >= 19 &&
+             tsStr.size() <= 64 &&
+             tsStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$");
+    }
+
+    function isTimestampOrIsoString(val) {
+      return val is timestamp || isValidIsoTimestamp(val);
+    }
+
+    function isOptionalTimestampOrIso(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             isTimestampOrIsoString(data[field]);
+    }
+
+    function isRecentTimestamp(val) {
+      return (val is timestamp &&
+              val >= request.time - duration.value(5, 'm') &&
+              val <= request.time + duration.value(1, 'm')) ||
+             isValidIsoTimestamp(val);
+    }
+
+    function isValidRoleList(roles) {
+      return roles is list &&
+             roles.size() >= 1 &&
+             roles.size() <= 4 &&
+             roles.hasOnly([
+               'super_admin',
+               'demo_presenter',
+               'radiologist',
+               'dataset_curator'
+             ]);
+    }
+
+    function isValidPrimitiveType(val) {
+      return val in [
+        'linear_caliper',
+        'bidirectional_caliper',
+        'roi_polygon_or_ellipse',
+        'arrow_pointer',
+        'text_callout'
+      ];
+    }
+
+    function isValidQuadrant(val) {
+      return val in [
+        'top_left',
+        'top_right',
+        'bottom_left',
+        'bottom_right',
+        'primary'
+      ];
+    }
+
+    function isValidLayoutMode(val) {
+      return val in ['2x2', '1x2', '1x1'];
+    }
+
+    // ========================================================================
+    // Nested Value Object Validators
+    // ========================================================================
+
+    function isValidNormalizedPoint(pt) {
+      return pt is map &&
+             hasOnlyAllowedFields(pt, ['x', 'y']) &&
+             hasRequiredFields(pt, ['x', 'y']) &&
+             pt.x is number && pt.x >= 0.0 && pt.x <= 1.0 &&
+             pt.y is number && pt.y >= 0.0 && pt.y <= 1.0;
+    }
+
+    function isValidNormalizedRect(rect) {
+      return rect is map &&
+             hasOnlyAllowedFields(rect, ['x', 'y', 'width', 'height']) &&
+             hasRequiredFields(rect, ['x', 'y', 'width', 'height']) &&
+             rect.x is number && rect.x >= 0.0 && rect.x <= 1.0 &&
+             rect.y is number && rect.y >= 0.0 && rect.y <= 1.0 &&
+             rect.width is number && rect.width > 0.0 && rect.width <= 1.0 &&
+             rect.height is number && rect.height > 0.0 && rect.height <= 1.0;
+    }
+
+    function isValidOrientationTags(tags) {
+      return tags is map &&
+             hasOnlyAllowedFields(tags, ['left_edge', 'right_edge', 'top_edge', 'bottom_edge']) &&
+             isOptionalString(tags, 'left_edge', 16) &&
+             isOptionalString(tags, 'right_edge', 16) &&
+             isOptionalString(tags, 'top_edge', 16) &&
+             isOptionalString(tags, 'bottom_edge', 16);
+    }
+
+    function isValidHudMetadata(hud) {
+      return hud is map &&
+             hasOnlyAllowedFields(hud, [
+               'series_number', 'image_number', 'study_date',
+               'study_context', 'plane', 'slice_location_mm', 'orientation_tags'
+             ]) &&
+             isOptionalInt(hud, 'series_number', 0, 1000000) &&
+             isOptionalInt(hud, 'image_number', 0, 1000000) &&
+             (!('study_date' in hud) || hud.study_date == null || isValidIsoDateOnly(hud.study_date)) &&
+             (!('study_context' in hud) || hud.study_context in ['CURRENT', 'PRIOR', 'UNKNOWN']) &&
+             (!('plane' in hud) || hud.plane in ['axial', 'coronal', 'sagittal', 'oblique', 'unknown']) &&
+             isOptionalNumber(hud, 'slice_location_mm', -100000.0, 100000.0) &&
+             (!('orientation_tags' in hud) || hud.orientation_tags == null || isValidOrientationTags(hud.orientation_tags));
+    }
+
+    function isValidMeasurementValue(m) {
+      return m is map &&
+             hasOnlyAllowedFields(m, [
+               'raw_text', 'display_value', 'display_unit',
+               'canonical_mm', 'long_axis_mm', 'short_axis_mm', 'mean_diameter_mm',
+               'area_mm2', 'mean_hu', 'min_hu', 'max_hu', 'confidence'
+             ]) &&
+             hasRequiredFields(m, ['raw_text']) &&
+             isBoundedString(m.raw_text, 1, 256) &&
+             isOptionalNumber(m, 'display_value', -100000.0, 100000.0) &&
+             (!('display_unit' in m) || m.display_unit == null ||
+              m.display_unit in ['mm', 'cm', 'mm2', 'cm2', 'HU', 'deg', 'cm/s', 'ratio']) &&
+             isOptionalNumber(m, 'canonical_mm', 0.0, 100000.0) &&
+             isOptionalNumber(m, 'long_axis_mm', 0.0, 100000.0) &&
+             isOptionalNumber(m, 'short_axis_mm', 0.0, 100000.0) &&
+             isOptionalNumber(m, 'mean_diameter_mm', 0.0, 100000.0) &&
+             isOptionalNumber(m, 'area_mm2', 0.0, 10000000.0) &&
+             isOptionalNumber(m, 'mean_hu', -5000.0, 30000.0) &&
+             isOptionalNumber(m, 'min_hu', -5000.0, 30000.0) &&
+             isOptionalNumber(m, 'max_hu', -5000.0, 30000.0) &&
+             isOptionalNumber(m, 'confidence', 0.0, 1.0);
+    }
+
+    function isValidRadiologistPreferences(prefs) {
+      return prefs is map &&
+             hasOnlyAllowedFields(prefs, [
+               'preferred_length_unit', 'decimal_places',
+               'citation_format', 'custom_macros'
+             ]) &&
+             (!('preferred_length_unit' in prefs) || prefs.preferred_length_unit in ['mm', 'cm']) &&
+             isOptionalInt(prefs, 'decimal_places', 0, 2) &&
+             (!('citation_format' in prefs) || prefs.citation_format in ['long', 'short']) &&
+             (!('custom_macros' in prefs) || (prefs.custom_macros is map && prefs.custom_macros.size() <= 50));
+    }
+
+    function isValidHudRegexRules(regexMap) {
+      return regexMap is map &&
+             hasOnlyAllowedFields(regexMap, [
+               'series', 'image', 'study_date',
+               'slice_location', 'measurement', 'orientation'
+             ]) &&
+             hasRequiredFields(regexMap, ['series', 'image', 'study_date', 'measurement', 'orientation']) &&
+             isBoundedString(regexMap.series, 1, 512) &&
+             isBoundedString(regexMap.image, 1, 512) &&
+             isBoundedString(regexMap.study_date, 1, 512) &&
+             isOptionalString(regexMap, 'slice_location', 512) &&
+             isBoundedString(regexMap.measurement, 1, 512) &&
+             isBoundedString(regexMap.orientation, 1, 512);
+    }
+
+    // ========================================================================
+    // Domain Validators (Mandatory on BOTH create AND update)
+    // ========================================================================
+
+    function isValidRuntimeFlags(data) {
+      return hasOnlyAllowedFields(data, [
+               'ai_enabled', 'ai_enabled_until', 'auto_shutoff_minutes',
+               'active_modality', 'updated_by', 'updated_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'ai_enabled', 'auto_shutoff_minutes', 'active_modality', 'updated_by'
+             ]) &&
+             data.ai_enabled is bool &&
+             data.auto_shutoff_minutes is int &&
+             data.auto_shutoff_minutes >= 5 &&
+             data.auto_shutoff_minutes <= 480 &&
+             isBoundedString(data.active_modality, 2, 64) &&
+             isBoundedString(data.updated_by, 1, 128) &&
+             data.updated_by == request.auth.uid &&
+             isOptionalTimestampOrIso(data, 'updated_at') &&
+             // Fail-closed AI kill-switch enforcement:
+             // Enabling AI requires an explicit non-null expiration timestamp/ISO string.
+             (
+               (data.ai_enabled == true &&
+                ('ai_enabled_until' in data) &&
+                data.ai_enabled_until != null &&
+                isTimestampOrIsoString(data.ai_enabled_until)) ||
+               (data.ai_enabled == false &&
+                isOptionalTimestampOrIso(data, 'ai_enabled_until'))
+             );
+    }
+
+    function isValidUserProfile(data, userId) {
+      return hasOnlyAllowedFields(data, [
+               'user_id', 'email', 'display_name', 'roles',
+               'active', 'preferences', 'created_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'user_id', 'email', 'display_name', 'roles', 'active'
+             ]) &&
+             isBoundedString(data.user_id, 1, 128) &&
+             data.user_id == userId &&
+             isValidEmail(data.email) &&
+             isBoundedString(data.display_name, 1, 120) &&
+             isValidRoleList(data.roles) &&
+             data.active is bool &&
+             (!('preferences' in data) || data.preferences == null ||
+              isValidRadiologistPreferences(data.preferences)) &&
+             isOptionalTimestampOrIso(data, 'created_at');
+    }
+
+    function isValidSession(data, sessionId) {
+      return hasOnlyAllowedFields(data, [
+               'session_id', 'radiologist_user_id', 'workstation_id',
+               'modality_id', 'template_id', 'demo_case_id', 'prior_study_id',
+               'status', 'unlinked_marking_queue', 'created_at', 'updated_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'session_id', 'radiologist_user_id', 'modality_id',
+               'template_id', 'status'
+             ]) &&
+             isBoundedString(data.session_id, 1, 128) &&
+             data.session_id == sessionId &&
+             isBoundedString(data.radiologist_user_id, 1, 128) &&
+             isOptionalString(data, 'workstation_id', 128) &&
+             isBoundedString(data.modality_id, 2, 64) &&
+             isBoundedString(data.template_id, 1, 128) &&
+             isOptionalString(data, 'demo_case_id', 128) &&
+             isOptionalString(data, 'prior_study_id', 128) &&
+             data.status in ['active', 'paused', 'signed_off', 'archived'] &&
+             (!('unlinked_marking_queue' in data) ||
+              (data.unlinked_marking_queue is list && data.unlinked_marking_queue.size() <= 500)) &&
+             isOptionalTimestampOrIso(data, 'created_at') &&
+             isOptionalTimestampOrIso(data, 'updated_at');
+    }
+
+    function isValidSessionStatusTransition() {
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      return isSuperAdmin() ||
+             prev == next ||
+             (prev == 'active' && next in ['paused', 'signed_off', 'archived']) ||
+             (prev == 'paused' && next in ['active', 'signed_off', 'archived']) ||
+             (prev == 'signed_off' && next == 'archived');
+    }
+
+    function isValidMarkingEvent(data, sessionId, markingId) {
+      return hasOnlyAllowedFields(data, [
+               'event_id', 'schema_version', 'event_type', 'session_id',
+               'workstation_id', 'sequence_num', 'client_ts_ms', 'server_ts_ms',
+               'marking_id', 'quadrant', 'primitive_type', 'measurement',
+               'user_label', 'hud', 'bbox_normalized', 'centroid_normalized',
+               'estimated_side', 'ocr_latency_ms', 'cited_in_report', 'linked_prior_id'
+             ]) &&
+             hasRequiredFields(data, [
+               'event_id', 'schema_version', 'event_type', 'session_id',
+               'workstation_id', 'sequence_num', 'client_ts_ms',
+               'marking_id', 'quadrant', 'primitive_type',
+               'estimated_side', 'cited_in_report'
+             ]) &&
+             isBoundedString(data.event_id, 1, 128) &&
+             isBoundedString(data.schema_version, 1, 32) &&
+             data.event_type in ['marking.created', 'marking.updated', 'marking.deleted'] &&
+             data.session_id == sessionId &&
+             isBoundedString(data.workstation_id, 1, 128) &&
+             data.sequence_num is int && data.sequence_num >= 0 &&
+             data.client_ts_ms is int && data.client_ts_ms >= 0 &&
+             isOptionalInt(data, 'server_ts_ms', 0, 9999999999999) &&
+             isBoundedString(data.marking_id, 1, 128) &&
+             data.marking_id == markingId &&
+             isValidQuadrant(data.quadrant) &&
+             isValidPrimitiveType(data.primitive_type) &&
+             (!('measurement' in data) || data.measurement == null || isValidMeasurementValue(data.measurement)) &&
+             isOptionalString(data, 'user_label', 500) &&
+             (!('hud' in data) || data.hud == null || isValidHudMetadata(data.hud)) &&
+             (!('bbox_normalized' in data) || data.bbox_normalized == null || isValidNormalizedRect(data.bbox_normalized)) &&
+             (!('centroid_normalized' in data) || data.centroid_normalized == null || isValidNormalizedPoint(data.centroid_normalized)) &&
+             data.estimated_side in ['left', 'right', 'midline', 'unknown'] &&
+             isOptionalNumber(data, 'ocr_latency_ms', 0.0, 600000.0) &&
+             data.cited_in_report is bool &&
+             isOptionalString(data, 'linked_prior_id', 128);
+    }
+
+    function isValidQAFlagEvent(data, sessionId, flagId) {
+      return hasOnlyAllowedFields(data, [
+               'event_id', 'schema_version', 'event_type', 'session_id',
+               'workstation_id', 'sequence_num', 'client_ts_ms', 'server_ts_ms',
+               'flag_id', 'rule_type', 'severity', 'marking_id', 'message',
+               'dictated_text', 'dictated_value_mm', 'caliper_value_mm',
+               'caliper_display', 'resolution', 'resolved_by', 'resolved_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'event_id', 'schema_version', 'event_type', 'session_id',
+               'workstation_id', 'sequence_num', 'client_ts_ms',
+               'flag_id', 'rule_type', 'severity', 'message', 'resolution'
+             ]) &&
+             isBoundedString(data.event_id, 1, 128) &&
+             isBoundedString(data.schema_version, 1, 32) &&
+             data.event_type in ['qa.flag_raised', 'qa.flag_resolved'] &&
+             data.session_id == sessionId &&
+             isBoundedString(data.workstation_id, 1, 128) &&
+             data.sequence_num is int && data.sequence_num >= 0 &&
+             data.client_ts_ms is int && data.client_ts_ms >= 0 &&
+             isOptionalInt(data, 'server_ts_ms', 0, 9999999999999) &&
+             isBoundedString(data.flag_id, 1, 128) &&
+             data.flag_id == flagId &&
+             data.rule_type in [
+               'numeric_mismatch',
+               'unit_mismatch',
+               'laterality_soft_check',
+               'unreferenced_caliper',
+               'missing_citation'
+             ] &&
+             data.severity in ['warning', 'soft_notice'] &&
+             isOptionalString(data, 'marking_id', 128) &&
+             isBoundedString(data.message, 1, 1000) &&
+             isOptionalString(data, 'dictated_text', 2000) &&
+             isOptionalNumber(data, 'dictated_value_mm', 0.0, 100000.0) &&
+             isOptionalNumber(data, 'caliper_value_mm', 0.0, 100000.0) &&
+             isOptionalString(data, 'caliper_display', 128) &&
+             data.resolution in ['pending', 'accept_caliper', 'keep_dictated', 'dismissed'] &&
+             (
+               (data.resolution == 'pending' &&
+                isOptionalString(data, 'resolved_by', 128) &&
+                isOptionalTimestampOrIso(data, 'resolved_at')) ||
+               (data.resolution != 'pending' &&
+                ('resolved_by' in data) &&
+                isBoundedString(data.resolved_by, 1, 128) &&
+                data.resolved_by == request.auth.uid &&
+                ('resolved_at' in data) &&
+                data.resolved_at != null &&
+                isTimestampOrIsoString(data.resolved_at))
+             );
+    }
+
+    function isValidReportDocument(data, sessionId, reportId) {
+      return hasOnlyAllowedFields(data, [
+               'report_id', 'session_id', 'template_id', 'modality_id',
+               'author_user_id', 'section_contents', 'tokens',
+               'signed_off', 'signed_off_at', 'updated_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'report_id', 'session_id', 'template_id', 'modality_id',
+               'author_user_id', 'section_contents', 'tokens', 'signed_off'
+             ]) &&
+             isBoundedString(data.report_id, 1, 128) &&
+             data.report_id == reportId &&
+             data.session_id == sessionId &&
+             isBoundedString(data.template_id, 1, 128) &&
+             isBoundedString(data.modality_id, 2, 64) &&
+             isBoundedString(data.author_user_id, 1, 128) &&
+             data.section_contents is map && data.section_contents.size() <= 50 &&
+             data.tokens is list && data.tokens.size() <= 500 &&
+             data.signed_off is bool &&
+             isOptionalTimestampOrIso(data, 'updated_at') &&
+             (
+               (data.signed_off == true &&
+                ('signed_off_at' in data) &&
+                data.signed_off_at != null &&
+                isTimestampOrIsoString(data.signed_off_at)) ||
+               (data.signed_off == false &&
+                isOptionalTimestampOrIso(data, 'signed_off_at'))
+             );
+    }
+
+    function isValidPriorMarkingRecord(data, studyId, priorMarkingId) {
+      return hasOnlyAllowedFields(data, [
+               'prior_marking_id', 'event_type', 'study_id', 'study_date',
+               'modality', 'anatomy_section', 'series_number', 'image_number',
+               'primitive_type', 'measurement', 'user_label', 'source_artifact_uri',
+               'extraction_method', 'verified', 'verified_by', 'verified_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'prior_marking_id', 'event_type', 'study_id', 'study_date',
+               'modality', 'primitive_type', 'measurement',
+               'extraction_method', 'verified'
+             ]) &&
+             isBoundedString(data.prior_marking_id, 1, 128) &&
+             data.prior_marking_id == priorMarkingId &&
+             data.event_type in ['prior.finding_indexed', 'prior.finding_verified'] &&
+             isBoundedString(data.study_id, 1, 128) &&
+             data.study_id == studyId &&
+             isValidIsoDateOnly(data.study_date) &&
+             isBoundedString(data.modality, 2, 64) &&
+             isOptionalString(data, 'anatomy_section', 128) &&
+             isOptionalInt(data, 'series_number', 0, 1000000) &&
+             isOptionalInt(data, 'image_number', 0, 1000000) &&
+             isValidPrimitiveType(data.primitive_type) &&
+             isValidMeasurementValue(data.measurement) &&
+             isOptionalString(data, 'user_label', 500) &&
+             (!('source_artifact_uri' in data) || data.source_artifact_uri == null ||
+              isValidArtifactUri(data.source_artifact_uri)) &&
+             data.extraction_method in ['dicom_sr', 'dicom_gsps', 'gemini_ocr', 'manual_entry'] &&
+             data.verified is bool &&
+             // Human Verification Gate:
+             // Verified prior markings MUST attest acting user UID and non-null timestamp.
+             (
+               (data.verified == true &&
+                ('verified_by' in data) &&
+                isBoundedString(data.verified_by, 1, 128) &&
+                data.verified_by == request.auth.uid &&
+                ('verified_at' in data) &&
+                data.verified_at != null &&
+                isTimestampOrIsoString(data.verified_at)) ||
+               (data.verified == false &&
+                isOptionalString(data, 'verified_by', 128) &&
+                isOptionalTimestampOrIso(data, 'verified_at'))
+             );
+    }
+
+    function isValidReportTemplate(data, templateId) {
+      return hasOnlyAllowedFields(data, [
+               'template_id', 'name', 'modality_id', 'version', 'sections', 'macros'
+             ]) &&
+             hasRequiredFields(data, [
+               'template_id', 'name', 'modality_id', 'version', 'sections'
+             ]) &&
+             isBoundedString(data.template_id, 1, 128) &&
+             data.template_id == templateId &&
+             isBoundedString(data.name, 1, 200) &&
+             isBoundedString(data.modality_id, 2, 64) &&
+             isBoundedString(data.version, 1, 32) &&
+             data.sections is list && data.sections.size() >= 1 && data.sections.size() <= 50 &&
+             (!('macros' in data) || (data.macros is list && data.macros.size() <= 100));
+    }
+
+    function isValidModalityConfig(data, modalityId) {
+      return hasOnlyAllowedFields(data, [
+               'modality_id', 'display_name', 'description', 'supported_layouts',
+               'hud_regex', 'section_routing_keywords', 'default_template_id', 'enabled'
+             ]) &&
+             hasRequiredFields(data, [
+               'modality_id', 'display_name', 'supported_layouts',
+               'hud_regex', 'default_template_id', 'enabled'
+             ]) &&
+             isBoundedString(data.modality_id, 2, 64) &&
+             data.modality_id == modalityId &&
+             isBoundedString(data.display_name, 1, 200) &&
+             isOptionalString(data, 'description', 1000) &&
+             data.supported_layouts is list &&
+             data.supported_layouts.size() >= 1 &&
+             data.supported_layouts.size() <= 10 &&
+             data.supported_layouts.hasOnly(['2x2', '1x2', '1x1']) &&
+             isValidHudRegexRules(data.hud_regex) &&
+             (!('section_routing_keywords' in data) ||
+              (data.section_routing_keywords is map && data.section_routing_keywords.size() <= 50)) &&
+             isBoundedString(data.default_template_id, 1, 128) &&
+             data.enabled is bool;
+    }
+
+    function isValidCalibrationProfile(data, profileId) {
+      return hasOnlyAllowedFields(data, [
+               'profile_id', 'vendor_name', 'layout_mode',
+               'reference_width_px', 'reference_height_px', 'dpi_scale',
+               'window_title_regex', 'global_phi_redaction_rects', 'viewports'
+             ]) &&
+             hasRequiredFields(data, [
+               'profile_id', 'vendor_name', 'layout_mode',
+               'reference_width_px', 'reference_height_px', 'dpi_scale',
+               'window_title_regex', 'viewports'
+             ]) &&
+             isBoundedString(data.profile_id, 2, 128) &&
+             data.profile_id == profileId &&
+             isBoundedString(data.vendor_name, 1, 200) &&
+             isValidLayoutMode(data.layout_mode) &&
+             data.reference_width_px is int &&
+             data.reference_width_px >= 320 && data.reference_width_px <= 16384 &&
+             data.reference_height_px is int &&
+             data.reference_height_px >= 240 && data.reference_height_px <= 16384 &&
+             data.dpi_scale is number &&
+             data.dpi_scale >= 0.5 && data.dpi_scale <= 4.0 &&
+             isBoundedString(data.window_title_regex, 1, 512) &&
+             (!('global_phi_redaction_rects' in data) ||
+              (data.global_phi_redaction_rects is list && data.global_phi_redaction_rects.size() <= 20)) &&
+             data.viewports is list && data.viewports.size() >= 1 && data.viewports.size() <= 16;
+    }
+
+    function isValidDemoCasePreset(data, caseId) {
+      return hasOnlyAllowedFields(data, [
+               'case_id', 'title', 'description', 'modality_id', 'template_id',
+               'current_study_date', 'prior_study_id', 'prior_study_date',
+               'prior_report_summary', 'prior_markings', 'scripted_demo_steps'
+             ]) &&
+             hasRequiredFields(data, [
+               'case_id', 'title', 'description', 'modality_id', 'template_id',
+               'current_study_date', 'prior_study_id', 'prior_study_date',
+               'prior_report_summary'
+             ]) &&
+             isBoundedString(data.case_id, 1, 128) &&
+             data.case_id == caseId &&
+             isBoundedString(data.title, 1, 200) &&
+             isBoundedString(data.description, 1, 2000) &&
+             isBoundedString(data.modality_id, 2, 64) &&
+             isBoundedString(data.template_id, 1, 128) &&
+             isValidIsoDateOnly(data.current_study_date) &&
+             isBoundedString(data.prior_study_id, 1, 128) &&
+             isValidIsoDateOnly(data.prior_study_date) &&
+             isBoundedString(data.prior_report_summary, 1, 8000) &&
+             (!('prior_markings' in data) ||
+              (data.prior_markings is list && data.prior_markings.size() <= 100)) &&
+             (!('scripted_demo_steps' in data) ||
+              (data.scripted_demo_steps is list && data.scripted_demo_steps.size() <= 50));
+    }
+
+    function isValidAuditLogEntry(data, entryId) {
+      return hasOnlyAllowedFields(data, [
+               'entry_id', 'timestamp', 'actor_user_id', 'actor_roles',
+               'action', 'session_id', 'workstation_id',
+               'ai_enabled_at_event', 'details'
+             ]) &&
+             hasRequiredFields(data, [
+               'entry_id', 'timestamp', 'actor_user_id',
+               'action', 'ai_enabled_at_event'
+             ]) &&
+             isBoundedString(data.entry_id, 1, 128) &&
+             data.entry_id == entryId &&
+             isRecentTimestamp(data.timestamp) &&
+             isBoundedString(data.actor_user_id, 1, 128) &&
+             data.actor_user_id == request.auth.uid &&
+             (!('actor_roles' in data) ||
+              (data.actor_roles is list &&
+               data.actor_roles.size() <= 4 &&
+               data.actor_roles.hasOnly(getRoles()))) &&
+             isBoundedString(data.action, 3, 128) &&
+             data.action.matches("^[a-zA-Z0-9._:-]{3,128}$") &&
+             isOptionalString(data, 'session_id', 128) &&
+             isOptionalString(data, 'workstation_id', 128) &&
+             data.ai_enabled_at_event is bool &&
+             (!('details' in data) || (data.details is map && data.details.size() <= 32));
+    }
+
+    // ========================================================================
+    // Parent Session Access Helper (Prevents Orphaned Subcollection Access)
+    // ========================================================================
+
+    function canAccessSession(sessionId) {
+      return hasAnyRadScribeRole() &&
+             exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+             (isAdminOrPresenter() ||
+              get(/databases/$(database)/documents/sessions/$(sessionId)).data.radiologist_user_id == request.auth.uid);
+    }
+
+    // ========================================================================
+    // Collection Match Rules
+    // ========================================================================
+
+    // 1. Global Fail-Closed AI Kill-Switch (system_config/runtime_flags)
+    match /system_config/runtime_flags {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if isAdminOrPresenter() &&
+                       isValidRuntimeFlags(request.resource.data);
+      allow update: if isAdminOrPresenter() &&
+                       isValidRuntimeFlags(request.resource.data);
+      allow delete: if false;
+    }
+
+    // 2. User Profiles (PII-protected; self-update restricted strictly to preferences)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdminOrPresenter();
+      allow create: if isSuperAdmin() &&
+                       isValidUserProfile(request.resource.data, userId);
+      allow update: if isValidUserProfile(request.resource.data, userId) &&
+                       areImmutableFieldsUnchanged(['user_id', 'created_at']) &&
+                       (
+                         isSuperAdmin() ||
+                         (
+                           isOwner(userId) &&
+                           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preferences']) &&
+                           request.resource.data.roles == resource.data.roles &&
+                           request.resource.data.active == resource.data.active
+                         )
+                       );
+      allow delete: if isSuperAdmin();
+    }
+
+    // 3. Reading Sessions and Owned Subcollections
+    match /sessions/{sessionId} {
+      allow read: if hasAnyRadScribeRole() &&
+                     (isDocOwner() || isAdminOrPresenter());
+      allow create: if hasAnyRadScribeRole() &&
+                       (uidUnchanged() || isAdminOrPresenter()) &&
+                       isValidSession(request.resource.data, sessionId);
+      allow update: if hasAnyRadScribeRole() &&
+                       (isDocOwner() || isAdminOrPresenter()) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['session_id', 'radiologist_user_id', 'created_at']) &&
+                       isValidSessionStatusTransition() &&
+                       isValidSession(request.resource.data, sessionId);
+      allow delete: if hasAnyRadScribeRole() &&
+                       (isDocOwner() || isAdminOrPresenter());
+
+      match /markings/{markingId} {
+        allow read: if canAccessSession(sessionId);
+        allow create: if canAccessSession(sessionId) &&
+                         isValidMarkingEvent(request.resource.data, sessionId, markingId);
+        allow update: if canAccessSession(sessionId) &&
+                         areImmutableFieldsUnchanged(['event_id', 'session_id', 'marking_id', 'workstation_id', 'client_ts_ms']) &&
+                         isValidMarkingEvent(request.resource.data, sessionId, markingId);
+        allow delete: if canAccessSession(sessionId);
+      }
+
+      match /qa_flags/{flagId} {
+        allow read: if canAccessSession(sessionId);
+        allow create: if canAccessSession(sessionId) &&
+                         isValidQAFlagEvent(request.resource.data, sessionId, flagId);
+        allow update: if canAccessSession(sessionId) &&
+                         areImmutableFieldsUnchanged(['event_id', 'session_id', 'flag_id', 'rule_type', 'client_ts_ms']) &&
+                         isValidQAFlagEvent(request.resource.data, sessionId, flagId);
+        allow delete: if canAccessSession(sessionId);
+      }
+
+      match /reports/{reportId} {
+        allow read: if canAccessSession(sessionId);
+        allow create: if canAccessSession(sessionId) &&
+                         (request.resource.data.author_user_id == request.auth.uid || isAdminOrPresenter()) &&
+                         isValidReportDocument(request.resource.data, sessionId, reportId);
+        allow update: if canAccessSession(sessionId) &&
+                         areImmutableFieldsUnchanged(['report_id', 'session_id', 'author_user_id']) &&
+                         (resource.data.signed_off == false || request.resource.data.signed_off == true || isSuperAdmin()) &&
+                         isValidReportDocument(request.resource.data, sessionId, reportId);
+        allow delete: if canAccessSession(sessionId);
+      }
+    }
+
+    // 4. Prior Study Markings (Human Verification Gate)
+    match /prior_studies/{studyId}/markings/{priorMarkingId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if isCuratorOrAbove() &&
+                       isValidPriorMarkingRecord(request.resource.data, studyId, priorMarkingId);
+      allow update: if isCuratorOrAbove() &&
+                       areImmutableFieldsUnchanged(['prior_marking_id', 'study_id']) &&
+                       isValidPriorMarkingRecord(request.resource.data, studyId, priorMarkingId);
+      allow delete: if isSuperAdmin();
+    }
+
+    // 5. Clinical Reference, Templates, Modalities, Calibration, and Demo Cases
+    match /report_templates/{templateId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if isAdminOrPresenter() &&
+                       isValidReportTemplate(request.resource.data, templateId);
+      allow update: if isAdminOrPresenter() &&
+                       areImmutableFieldsUnchanged(['template_id']) &&
+                       isValidReportTemplate(request.resource.data, templateId);
+      allow delete: if isAdminOrPresenter();
+    }
+
+    match /modalities/{modalityId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if isAdminOrPresenter() &&
+                       isValidModalityConfig(request.resource.data, modalityId);
+      allow update: if isAdminOrPresenter() &&
+                       areImmutableFieldsUnchanged(['modality_id']) &&
+                       isValidModalityConfig(request.resource.data, modalityId);
+      allow delete: if isAdminOrPresenter();
+    }
+
+    match /calibration_profiles/{profileId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if isAdminOrPresenter() &&
+                       isValidCalibrationProfile(request.resource.data, profileId);
+      allow update: if isAdminOrPresenter() &&
+                       areImmutableFieldsUnchanged(['profile_id']) &&
+                       isValidCalibrationProfile(request.resource.data, profileId);
+      allow delete: if isAdminOrPresenter();
+    }
+
+    match /demo_cases/{caseId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if isCuratorOrAbove() &&
+                       isValidDemoCasePreset(request.resource.data, caseId);
+      allow update: if isCuratorOrAbove() &&
+                       areImmutableFieldsUnchanged(['case_id']) &&
+                       isValidDemoCasePreset(request.resource.data, caseId);
+      allow delete: if isCuratorOrAbove();
+    }
+
+    // 6. Immutable Append-Only Audit Provenance Log
+    match /audit_logs/{entryId} {
+      allow read: if isAdminOrPresenter();
+      allow create: if hasAnyRadScribeRole() &&
+                       isValidAuditLogEntry(request.resource.data, entryId);
+      allow update, delete: if false;
+    }
+
+    // 7. Usage & Cost Telemetry (Backend Admin SDK Writes Only)
+    match /usage_telemetry/{usageId} {
+      allow read: if isAdminOrPresenter();
+      allow write: if false;
+    }
+
+    // 8. Default-Deny Catch-All (Blocks all unspecified paths & backend-only collections)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

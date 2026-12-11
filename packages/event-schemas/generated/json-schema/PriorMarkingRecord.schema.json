@@ -1,0 +1,344 @@
+{
+  "$defs": {
+    "ExtractionMethod": {
+      "enum": [
+        "dicom_sr",
+        "dicom_gsps",
+        "gemini_ocr",
+        "manual_entry"
+      ],
+      "title": "ExtractionMethod",
+      "type": "string"
+    },
+    "MeasurementUnit": {
+      "enum": [
+        "mm",
+        "cm",
+        "mm2",
+        "cm2",
+        "HU",
+        "deg",
+        "cm/s",
+        "ratio"
+      ],
+      "title": "MeasurementUnit",
+      "type": "string"
+    },
+    "MeasurementValue": {
+      "additionalProperties": false,
+      "description": "Canonical SI-normalized measurement payload (mm, mm2, HU) plus raw OCR/display fields.",
+      "properties": {
+        "raw_text": {
+          "description": "Exact OCR or DICOM string (e.g. '18.4 x 12.1 mm').",
+          "minLength": 1,
+          "title": "Raw Text",
+          "type": "string"
+        },
+        "display_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Primary numeric value as displayed.",
+          "title": "Display Value"
+        },
+        "display_unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeasurementUnit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "canonical_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Primary linear value in mm.",
+          "title": "Canonical Mm"
+        },
+        "long_axis_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bidirectional long axis in mm.",
+          "title": "Long Axis Mm"
+        },
+        "short_axis_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bidirectional short axis in mm.",
+          "title": "Short Axis Mm"
+        },
+        "mean_diameter_mm": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(long + short) / 2 in mm.",
+          "title": "Mean Diameter Mm"
+        },
+        "area_mm2": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI area normalized to mm2.",
+          "title": "Area Mm2"
+        },
+        "mean_hu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI mean Hounsfield Units.",
+          "title": "Mean Hu"
+        },
+        "min_hu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI min Hounsfield Units.",
+          "title": "Min Hu"
+        },
+        "max_hu": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ROI max Hounsfield Units.",
+          "title": "Max Hu"
+        },
+        "confidence": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "raw_text"
+      ],
+      "title": "MeasurementValue",
+      "type": "object"
+    },
+    "PrimitiveType": {
+      "enum": [
+        "linear_caliper",
+        "bidirectional_caliper",
+        "roi_polygon_or_ellipse",
+        "arrow_pointer",
+        "text_callout"
+      ],
+      "title": "PrimitiveType",
+      "type": "string"
+    },
+    "PriorEventType": {
+      "enum": [
+        "prior.finding_indexed",
+        "prior.finding_verified"
+      ],
+      "title": "PriorEventType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Indexed marking from a prior exam. AI-extracted items require explicit human verification.",
+  "properties": {
+    "prior_marking_id": {
+      "title": "Prior Marking Id",
+      "type": "string"
+    },
+    "event_type": {
+      "$ref": "#/$defs/PriorEventType",
+      "default": "prior.finding_indexed"
+    },
+    "study_id": {
+      "minLength": 1,
+      "title": "Study Id",
+      "type": "string"
+    },
+    "study_date": {
+      "description": "Prior exam ISO date YYYY-MM-DD.",
+      "title": "Study Date",
+      "type": "string"
+    },
+    "modality": {
+      "default": "CT_CAP",
+      "title": "Modality",
+      "type": "string"
+    },
+    "anatomy_section": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Template section key (e.g. lungs_airways).",
+      "title": "Anatomy Section"
+    },
+    "series_number": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Series Number"
+    },
+    "image_number": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Number"
+    },
+    "primitive_type": {
+      "$ref": "#/$defs/PrimitiveType",
+      "default": "linear_caliper"
+    },
+    "measurement": {
+      "$ref": "#/$defs/MeasurementValue"
+    },
+    "user_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "User Label"
+    },
+    "source_artifact_uri": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "De-identified GCS URI.",
+      "title": "Source Artifact Uri"
+    },
+    "extraction_method": {
+      "$ref": "#/$defs/ExtractionMethod",
+      "default": "dicom_sr"
+    },
+    "verified": {
+      "default": false,
+      "description": "Must be True before linking in active clinical report.",
+      "title": "Verified",
+      "type": "boolean"
+    },
+    "verified_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verified By"
+    },
+    "verified_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verified At"
+    }
+  },
+  "required": [
+    "study_id",
+    "study_date",
+    "measurement"
+  ],
+  "title": "PriorMarkingRecord",
+  "type": "object"
+}

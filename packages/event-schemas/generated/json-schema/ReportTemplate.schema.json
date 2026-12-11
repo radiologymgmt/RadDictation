@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "ReportSection": {
+      "additionalProperties": false,
+      "properties": {
+        "section_key": {
+          "title": "Section Key",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "default_normal_text": {
+          "title": "Default Normal Text",
+          "type": "string"
+        },
+        "placeholder_tag": {
+          "title": "Placeholder Tag",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 0,
+          "title": "Order",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "section_key",
+        "title",
+        "default_normal_text",
+        "placeholder_tag",
+        "order"
+      ],
+      "title": "ReportSection",
+      "type": "object"
+    },
+    "VoiceMacro": {
+      "additionalProperties": false,
+      "properties": {
+        "macro_id": {
+          "title": "Macro Id",
+          "type": "string"
+        },
+        "trigger_phrase": {
+          "title": "Trigger Phrase",
+          "type": "string"
+        },
+        "hotkey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hotkey"
+        },
+        "action": {
+          "enum": [
+            "fill_normal_unannotated",
+            "insert_section_text",
+            "insert_last_caliper"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "target_section_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Section Key"
+        },
+        "text_body": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text Body"
+        }
+      },
+      "required": [
+        "macro_id",
+        "trigger_phrase",
+        "action"
+      ],
+      "title": "VoiceMacro",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "template_id": {
+      "title": "Template Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "modality_id": {
+      "default": "CT_CAP",
+      "title": "Modality Id",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/$defs/ReportSection"
+      },
+      "minItems": 1,
+      "title": "Sections",
+      "type": "array"
+    },
+    "macros": {
+      "items": {
+        "$ref": "#/$defs/VoiceMacro"
+      },
+      "title": "Macros",
+      "type": "array"
+    }
+  },
+  "required": [
+    "template_id",
+    "name",
+    "sections"
+  ],
+  "title": "ReportTemplate",
+  "type": "object"
+}

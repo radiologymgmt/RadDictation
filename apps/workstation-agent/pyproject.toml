@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radscribe-workstation-agent"
+version = "2.0.0"
+description = "Zero-PHI <150ms local 2x2 PACS marking capture and ONNX OCR daemon (Strictly Non-SaMD)"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26.0",
+    "pillow>=10.0.0",
+    "websockets>=12.0",
+    "httpx>=0.27.0",
+    "radscribe-event-schemas>=2.0.0",
+]
+
+[project.optional-dependencies]
+desktop = [
+    "opencv-python-headless>=4.9.0",
+    "rapidocr-onnxruntime>=1.3.0",
+    "mss>=9.0.1",
+    "pynput>=1.7.7",
+]
+windows = [
+    "dxcam>=0.0.5",
+]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

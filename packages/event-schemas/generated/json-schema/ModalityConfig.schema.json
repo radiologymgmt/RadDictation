@@ -1,0 +1,111 @@
+{
+  "$defs": {
+    "HudRegexRules": {
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "default": "(?:Se|Ser|Series)\\s*[:#]?\\s*(\\d+)",
+          "title": "Series",
+          "type": "string"
+        },
+        "image": {
+          "default": "(?:Im|Img|Image)\\s*[:#]?\\s*(\\d+)",
+          "title": "Image",
+          "type": "string"
+        },
+        "study_date": {
+          "default": "(\\d{4}[-/]\\d{2}[-/]\\d{2}|\\d{2}[-/]\\d{2}[-/]\\d{4})",
+          "title": "Study Date",
+          "type": "string"
+        },
+        "slice_location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "(?:Loc|Pos|Z)\\s*[:=]?\\s*(-?\\d+(?:\\.\\d+)?)",
+          "title": "Slice Location"
+        },
+        "measurement": {
+          "default": "(\\d+(?:\\.\\d+)?)\\s*(?:[x\u00d7]\\s*(\\d+(?:\\.\\d+)?)\\s*)?(mm2|cm2|mm|cm|HU|deg|cm/s)\\b",
+          "title": "Measurement",
+          "type": "string"
+        },
+        "orientation": {
+          "default": "\\b([RLAPSIHF])\\b",
+          "title": "Orientation",
+          "type": "string"
+        }
+      },
+      "title": "HudRegexRules",
+      "type": "object"
+    },
+    "LayoutMode": {
+      "enum": [
+        "2x2",
+        "1x2",
+        "1x1"
+      ],
+      "title": "LayoutMode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Pluggable modality registry definition (CT_CAP default + CT_NEURO, CTA, MRI, US, XRAY).",
+  "properties": {
+    "modality_id": {
+      "minLength": 2,
+      "title": "Modality Id",
+      "type": "string"
+    },
+    "display_name": {
+      "title": "Display Name",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "supported_layouts": {
+      "items": {
+        "$ref": "#/$defs/LayoutMode"
+      },
+      "title": "Supported Layouts",
+      "type": "array"
+    },
+    "hud_regex": {
+      "$ref": "#/$defs/HudRegexRules"
+    },
+    "section_routing_keywords": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Section Routing Keywords",
+      "type": "object"
+    },
+    "default_template_id": {
+      "default": "ct_cap_default",
+      "title": "Default Template Id",
+      "type": "string"
+    },
+    "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "modality_id",
+    "display_name"
+  ],
+  "title": "ModalityConfig",
+  "type": "object"
+}

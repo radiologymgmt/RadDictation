@@ -1,0 +1,8 @@
+{
+  "ai_enabled": false,
+  "ai_enabled_until": null,
+  "auto_shutoff_minutes": 60,
+  "active_modality": "CT_CAP",
+  "updated_by": "system_seed",
+  "updated_at": null
+}

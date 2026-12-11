@@ -1,0 +1,76 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "usage_id": {
+      "title": "Usage Id",
+      "type": "string"
+    },
+    "session_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Id"
+    },
+    "provider": {
+      "enum": [
+        "vertex_gemini",
+        "cloud_stt_v2"
+      ],
+      "title": "Provider",
+      "type": "string"
+    },
+    "model_name": {
+      "title": "Model Name",
+      "type": "string"
+    },
+    "input_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Input Tokens",
+      "type": "integer"
+    },
+    "output_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+    },
+    "audio_seconds": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "title": "Audio Seconds",
+      "type": "number"
+    },
+    "estimated_cost_usd": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "title": "Estimated Cost Usd",
+      "type": "number"
+    },
+    "recorded_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recorded At"
+    }
+  },
+  "required": [
+    "provider",
+    "model_name"
+  ],
+  "title": "UsageTelemetryEvent",
+  "type": "object"
+}

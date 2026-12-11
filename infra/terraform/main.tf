@@ -1,0 +1,277 @@
+locals {
+  required_apis = toset([
+    "run.googleapis.com",
+    "firestore.googleapis.com",
+    "storage.googleapis.com",
+    "healthcare.googleapis.com",
+    "aiplatform.googleapis.com",
+    "speech.googleapis.com",
+    "secretmanager.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "cloudscheduler.googleapis.com",
+    "identitytoolkit.googleapis.com",
+    "billingbudgets.googleapis.com",
+  ])
+}
+
+resource "google_project_service" "apis" {
+  for_each           = local.required_apis
+  project            = var.project_id
+  service            = each.value
+  disable_on_destroy = false
+}
+
+# --- Artifact Registry ---
+resource "google_artifact_registry_repository" "radscribe" {
+  location      = var.region
+  repository_id = "radscribe"
+  format        = "DOCKER"
+  description   = "RadScribe Non-SaMD Cloud Run container images"
+  depends_on    = [google_project_service.apis]
+}
+
+# --- Least-Privilege Service Accounts ---
+resource "google_service_account" "orchestrator" {
+  account_id   = "radscribe-orchestrator-sa"
+  display_name = "RadScribe Cloud Orchestrator (Least Privilege)"
+}
+
+resource "google_service_account" "web" {
+  account_id   = "radscribe-web-sa"
+  display_name = "RadScribe Unified Web App"
+}
+
+resource "google_service_account" "scheduler" {
+  account_id   = "radscribe-scheduler-sa"
+  display_name = "RadScribe Stale AI Flag Cleanup Scheduler"
+}
+
+locals {
+  orchestrator_roles = toset([
+    "roles/datastore.user",
+    "roles/storage.objectAdmin",
+    "roles/healthcare.dicomEditor",
+    "roles/aiplatform.user",
+    "roles/speech.client",
+    "roles/secretmanager.secretAccessor",
+  ])
+}
+
+resource "google_project_iam_member" "orchestrator_iam" {
+  for_each = local.orchestrator_roles
+  project  = var.project_id
+  role     = each.value
+  member   = "serviceAccount:${google_service_account.orchestrator.email}"
+}
+
+# --- Secret Manager (Device Pairing HMAC Key) ---
+resource "google_secret_manager_secret" "device_token_secret" {
+  secret_id = "radscribe-device-token-secret"
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.apis]
+}
+
+# --- Cloud Firestore (Default Native DB) ---
+resource "google_firestore_database" "default" {
+  project                     = var.project_id
+  name                        = "(default)"
+  location_id                 = var.region
+  type                        = "FIRESTORE_NATIVE"
+  delete_protection_state     = "DELETE_PROTECTION_ENABLED"
+  point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_ENABLED"
+  depends_on                  = [google_project_service.apis]
+}
+
+# --- De-Identified Priors Bucket (Uniform Access, Public Access Prevented) ---
+resource "google_storage_bucket" "priors_deid" {
+  name                        = "${var.project_id}-radscribe-priors-deid"
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+
+  versioning {
+    enabled = true
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+# --- Cloud Healthcare API Dataset & DICOM Store ---
+resource "google_healthcare_dataset" "radscribe" {
+  name       = "radscribe-dicom-dataset"
+  location   = var.region
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_healthcare_dicom_store" "priors" {
+  name    = "radscribe-priors-store"
+  dataset = google_healthcare_dataset.radscribe.id
+}
+
+# --- Cloud Run v2: Cloud Orchestrator (min_instances = 0 for $0.00 idle) ---
+resource "google_cloud_run_v2_service" "orchestrator" {
+  name     = "radscribe-orchestrator"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.orchestrator.email
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 5
+    }
+
+    containers {
+      image = var.orchestrator_image
+      ports {
+        container_port = 8000
+      }
+
+      env {
+        name  = "RADSCRIBE_ENV"
+        value = "production"
+      }
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "GCP_REGION"
+        value = var.region
+      }
+      env {
+        name  = "USE_IN_MEMORY_STORE"
+        value = "false"
+      }
+      env {
+        name  = "AUTH_DEV_BYPASS"
+        value = "false"
+      }
+      env {
+        name  = "USE_MOCK_AI_ADAPTERS"
+        value = "false"
+      }
+      env {
+        name  = "VERTEX_AI_MODEL"
+        value = "gemini-2.5-flash"
+      }
+      env {
+        name  = "STT_V2_LOCATION"
+        value = var.region
+      }
+      env {
+        name  = "STT_V2_MODEL"
+        value = "chirp_2"
+      }
+      env {
+        name  = "ORCHESTRATOR_CORS_ORIGINS"
+        value = var.allowed_web_origins
+      }
+      env {
+        name = "DEVICE_TOKEN_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.device_token_secret.secret_id
+            version = "latest"
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [google_project_service.apis, google_project_iam_member.orchestrator_iam]
+}
+
+# --- Cloud Run v2: Unified Next.js Web App (min_instances = 0) ---
+resource "google_cloud_run_v2_service" "web" {
+  name     = "radscribe-web"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.web.email
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 5
+    }
+
+    containers {
+      image = var.web_image
+      ports {
+        container_port = 3000
+      }
+      env {
+        name  = "NEXT_PUBLIC_ORCHESTRATOR_URL"
+        value = google_cloud_run_v2_service.orchestrator.uri
+      }
+      env {
+        name  = "NEXT_PUBLIC_USE_EMULATORS"
+        value = "false"
+      }
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+# --- Cloud Scheduler: Stale AI Flag UI Reset (Stateless Companion to ai_enabled_until) ---
+resource "google_cloud_run_v2_service_iam_member" "scheduler_invoker" {
+  name     = google_cloud_run_v2_service.orchestrator.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.scheduler.email}"
+}
+
+resource "google_cloud_scheduler_job" "expire_ai_flag" {
+  name        = "radscribe-expire-stale-ai-flag"
+  description = "Flips expired ai_enabled UI flag back to false every 15 minutes (backend already fails closed)"
+  schedule    = "*/15 * * * *"
+  time_zone   = "Etc/UTC"
+  region      = var.region
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.orchestrator.uri}/api/v1/runtime-flags/expire-check"
+    oidc_token {
+      service_account_email = google_service_account.scheduler.email
+      audience              = google_cloud_run_v2_service.orchestrator.uri
+    }
+  }
+
+  depends_on = [google_cloud_run_v2_service_iam_member.scheduler_invoker]
+}
+
+# --- Hardware Defense-in-Depth: GCP Billing Budget Alert ---
+resource "google_billing_budget" "radscribe_monthly_guard" {
+  count           = var.billing_account_id != "" ? 1 : 0
+  billing_account = var.billing_account_id
+  display_name    = "RadScribe Monthly Cost Guard"
+
+  budget_filter {
+    projects = ["projects/${var.project_id}"]
+  }
+
+  amount {
+    specified_amount {
+      currency_code = "USD"
+      units         = tostring(var.monthly_budget_usd)
+    }
+  }
+
+  threshold_rules {
+    threshold_percent = 0.5
+  }
+  threshold_rules {
+    threshold_percent = 0.8
+  }
+  threshold_rules {
+    threshold_percent = 1.0
+  }
+
+  depends_on = [google_project_service.apis]
+}

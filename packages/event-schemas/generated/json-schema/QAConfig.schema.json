@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "description": "Deterministic Non-SaMD transcription QA thresholds.",
+  "properties": {
+    "numeric_tolerance_mm": {
+      "default": 0.5,
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "title": "Numeric Tolerance Mm",
+      "type": "number"
+    },
+    "enforce_series_image_citation": {
+      "default": true,
+      "title": "Enforce Series Image Citation",
+      "type": "boolean"
+    },
+    "enable_laterality_soft_check": {
+      "default": true,
+      "title": "Enable Laterality Soft Check",
+      "type": "boolean"
+    },
+    "enable_unreferenced_caliper_check": {
+      "default": true,
+      "title": "Enable Unreferenced Caliper Check",
+      "type": "boolean"
+    },
+    "voice_window_lookback_sec": {
+      "default": 15,
+      "maximum": 120,
+      "minimum": 1,
+      "title": "Voice Window Lookback Sec",
+      "type": "integer"
+    },
+    "voice_window_lookahead_sec": {
+      "default": 5,
+      "maximum": 30,
+      "minimum": 0,
+      "title": "Voice Window Lookahead Sec",
+      "type": "integer"
+    }
+  },
+  "title": "QAConfig",
+  "type": "object"
+}
