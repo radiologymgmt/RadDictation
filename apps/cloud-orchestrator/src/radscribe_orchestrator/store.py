@@ -21,6 +21,7 @@ from radscribe_schemas import (
     ReportTemplate,
     RuntimeFlags,
     Session,
+    SuggestionRecord,
     UsageTelemetryEvent,
     UserProfile,
     UserRole,
@@ -84,6 +85,9 @@ class StateStore(Protocol):
     def record_usage(self, event: UsageTelemetryEvent) -> UsageTelemetryEvent: ...
     def list_usage(self) -> list[UsageTelemetryEvent]: ...
 
+    def create_suggestion(self, suggestion: SuggestionRecord) -> SuggestionRecord: ...
+    def list_suggestions(self, limit: int = 100) -> list[SuggestionRecord]: ...
+
 
 class InMemoryStateStore:
     """Seeded in-memory repository for unit tests and zero-dependency local dev."""
@@ -120,6 +124,7 @@ class InMemoryStateStore:
         self._demo_cases: dict[str, DemoCasePreset] = {}
         self._audit_logs: list[AuditLogEntry] = []
         self._usage: list[UsageTelemetryEvent] = []
+        self._suggestions: list[SuggestionRecord] = []
 
         if load_seeds and SEEDS_DIR.exists():
             self._load_seeds()
@@ -291,6 +296,13 @@ class InMemoryStateStore:
     def list_usage(self) -> list[UsageTelemetryEvent]:
         return list(self._usage)
 
+    def create_suggestion(self, suggestion: SuggestionRecord) -> SuggestionRecord:
+        self._suggestions.append(suggestion)
+        return suggestion
+
+    def list_suggestions(self, limit: int = 100) -> list[SuggestionRecord]:
+        return list(reversed(self._suggestions[-limit:]))
+
 
 class GoogleFirestoreStateStore(InMemoryStateStore):
     """Firestore-backed store for GCP Cloud Run and Firestore Emulator.
@@ -433,3 +445,17 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
     def list_usage(self) -> list[UsageTelemetryEvent]:
         docs = [UsageTelemetryEvent.model_validate(d.to_dict()) for d in self._db.collection("usage_telemetry").limit(500).stream()]
         return docs or super().list_usage()
+
+    def create_suggestion(self, suggestion: SuggestionRecord) -> SuggestionRecord:
+        super().create_suggestion(suggestion)
+        self._db.collection("suggestions").document(suggestion.suggestion_id).create(suggestion.model_dump(mode="json"))
+        return suggestion
+
+    def list_suggestions(self, limit: int = 100) -> list[SuggestionRecord]:
+        docs = (
+            self._db.collection("suggestions")
+            .order_by("created_at", direction="DESCENDING")
+            .limit(limit)
+            .stream()
+        )
+        return [SuggestionRecord.model_validate(d.to_dict()) for d in docs]

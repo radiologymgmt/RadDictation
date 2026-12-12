@@ -8,6 +8,7 @@ import {
   Cpu,
   Database,
   FileText,
+  HelpCircle,
   Power,
   ScrollText,
   ShieldAlert,
@@ -118,6 +119,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/modalities", label: "Modalities & HUD", icon: Cpu },
     { href: "/users", label: "Users & Pairing", icon: Sliders },
     { href: "/audit", label: "Audit & QA", icon: ScrollText },
+    { href: "/help", label: "Help", icon: HelpCircle },
   ];
 
   return (

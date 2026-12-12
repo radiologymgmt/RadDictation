@@ -368,6 +368,18 @@ export const SessionSchema = z.object({
 }).strict();
 export type Session = z.infer<typeof SessionSchema>;
 
+export const SuggestionRecordSchema = z.object({
+  "suggestion_id": z.string().optional(),
+  "category": z.enum(["workflow", "templates", "priors_upload", "calibration", "qa_rules", "other"]).optional(),
+  "title": z.string().min(3).max(160),
+  "description": z.string().min(5).max(4000),
+  "submitted_by": z.string(),
+  "page_context": z.string().max(120).nullable().optional(),
+  "status": z.enum(["submitted", "reviewed", "planned"]).optional(),
+  "created_at": z.string().nullable().optional(),
+}).strict();
+export type SuggestionRecord = z.infer<typeof SuggestionRecordSchema>;
+
 export const DictationTranscriptEventSchema = z.object({
   "event_id": z.string().optional(),
   "schema_version": z.string().optional(),

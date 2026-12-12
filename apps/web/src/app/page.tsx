@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ShieldCheck, Stethoscope, Sliders, Database, FileText, Cpu, ScrollText } from "lucide-react";
+import { Activity, ShieldCheck, Stethoscope, Sliders, Database, FileText, Cpu, ScrollText, HelpCircle } from "lucide-react";
 
 export default function HomePage() {
   const cards = [
@@ -51,6 +51,13 @@ export default function HomePage() {
       desc: "Append-only provenance trail and deterministic transcription QA thresholds (numeric tolerance, centroid laterality).",
       icon: ScrollText,
       badge: "Append-Only",
+    },
+    {
+      href: "/help",
+      title: "Help Guide & Suggestions",
+      desc: "Step-by-step guides for daily dictation, building templates & macros, uploading de-identified prior studies, and submitting product suggestions.",
+      icon: HelpCircle,
+      badge: "Guide + Feedback",
     },
   ];
 

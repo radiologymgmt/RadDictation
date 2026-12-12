@@ -155,6 +155,26 @@ rules_version = '2';
 //   - Read: super_admin or demo_presenter only.
 //   - Write: STRICTLY DENIED from client SDKs (backend Admin SDK only).
 //
+// Collection: suggestions/{suggestionId} (SuggestionRecord)
+// Document ID: {suggestionId}
+// Fields:
+//   - suggestion_id: string (required, == suggestionId, 1..128 chars, IMMUTABLE)
+//   - category: 'workflow' | 'templates' | 'priors_upload' | 'calibration' |
+//       'qa_rules' | 'other' (required)
+//   - title: string (required, 3..160 chars)
+//   - description: string (required, 5..4000 chars)
+//   - submitted_by: string (required, 1..128 chars, == request.auth.uid on
+//       create, IMMUTABLE)
+//   - page_context: string | null (optional, <= 120 chars)
+//   - status: 'submitted' | 'reviewed' | 'planned' (required; must be
+//       'submitted' on create)
+//   - created_at: timestamp | ISO-8601 string (required, recent on create,
+//       IMMUTABLE)
+//   - Read: any authenticated RadScribe role.
+//   - Create: any authenticated RadScribe role (self-attributed, status 'submitted').
+//   - Update: super_admin or demo_presenter only (triage/status updates).
+//   - Delete: super_admin only.
+//
 // ============================================================================
 
 service cloud.firestore {
@@ -810,6 +830,33 @@ service cloud.firestore {
              (!('details' in data) || (data.details is map && data.details.size() <= 32));
     }
 
+    function isValidSuggestionRecord(data, suggestionId) {
+      return hasOnlyAllowedFields(data, [
+               'suggestion_id', 'category', 'title', 'description',
+               'submitted_by', 'page_context', 'status', 'created_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'suggestion_id', 'category', 'title', 'description',
+               'submitted_by', 'status', 'created_at'
+             ]) &&
+             isBoundedString(data.suggestion_id, 1, 128) &&
+             data.suggestion_id == suggestionId &&
+             data.category in [
+               'workflow',
+               'templates',
+               'priors_upload',
+               'calibration',
+               'qa_rules',
+               'other'
+             ] &&
+             isBoundedString(data.title, 3, 160) &&
+             isBoundedString(data.description, 5, 4000) &&
+             isBoundedString(data.submitted_by, 1, 128) &&
+             isOptionalString(data, 'page_context', 120) &&
+             data.status in ['submitted', 'reviewed', 'planned'] &&
+             isTimestampOrIsoString(data.created_at);
+    }
+
     // ========================================================================
     // Parent Session Access Helper (Prevents Orphaned Subcollection Access)
     // ========================================================================
@@ -969,7 +1016,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // 8. Default-Deny Catch-All (Blocks all unspecified paths & backend-only collections)
+    // 8. Help & Product Suggestions (Help Section Suggestion Box)
+    match /suggestions/{suggestionId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if hasAnyRadScribeRole() &&
+                       isValidSuggestionRecord(request.resource.data, suggestionId) &&
+                       request.resource.data.submitted_by == request.auth.uid &&
+                       request.resource.data.status == 'submitted' &&
+                       isRecentTimestamp(request.resource.data.created_at);
+      allow update: if isAdminOrPresenter() &&
+                       areImmutableFieldsUnchanged(['suggestion_id', 'submitted_by', 'created_at']) &&
+                       isValidSuggestionRecord(request.resource.data, suggestionId);
+      allow delete: if isSuperAdmin();
+    }
+
+    // 9. Default-Deny Catch-All (Blocks all unspecified paths & backend-only collections)
     match /{document=**} {
       allow read, write: if false;
     }

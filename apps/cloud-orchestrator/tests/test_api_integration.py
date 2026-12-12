@@ -177,3 +177,30 @@ def test_dicom_sr_ingestion_verification_gate_and_bidirectional_binding() -> Non
     logs = client.get("/api/v1/audit-logs").json()
     actions = {e["action"] for e in logs}
     assert {"prior.dicom_ingested", "prior.verified", "prior.linked"}.issubset(actions)
+
+
+def test_help_suggestions_submission_and_audit() -> None:
+    store = InMemoryStateStore(load_seeds=True)
+    app = create_app(store=store)
+    client = TestClient(app)
+
+    created = client.post(
+        "/api/v1/suggestions",
+        json={
+            "category": "templates",
+            "title": "Add CTA Chest PE structured template",
+            "description": "Include pulmonary arterial trunk caliber and RV/LV ratio placeholders.",
+            "page_context": "/help",
+        },
+    )
+    assert created.status_code == 200
+    body = created.json()
+    assert body["status"] == "submitted"
+    assert body["category"] == "templates"
+
+    listed = client.get("/api/v1/suggestions").json()
+    assert len(listed) == 1
+    assert listed[0]["suggestion_id"] == body["suggestion_id"]
+
+    logs = client.get("/api/v1/audit-logs").json()
+    assert any(e["action"] == "suggestion.submitted" for e in logs)

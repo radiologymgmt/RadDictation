@@ -1,0 +1,82 @@
+{
+  "additionalProperties": false,
+  "description": "User-submitted workflow/product improvement suggestion from the Help section.",
+  "properties": {
+    "suggestion_id": {
+      "title": "Suggestion Id",
+      "type": "string"
+    },
+    "category": {
+      "default": "workflow",
+      "enum": [
+        "workflow",
+        "templates",
+        "priors_upload",
+        "calibration",
+        "qa_rules",
+        "other"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 160,
+      "minLength": 3,
+      "title": "Title",
+      "type": "string"
+    },
+    "description": {
+      "maxLength": 4000,
+      "minLength": 5,
+      "title": "Description",
+      "type": "string"
+    },
+    "submitted_by": {
+      "title": "Submitted By",
+      "type": "string"
+    },
+    "page_context": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Page Context"
+    },
+    "status": {
+      "default": "submitted",
+      "enum": [
+        "submitted",
+        "reviewed",
+        "planned"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    }
+  },
+  "required": [
+    "title",
+    "description",
+    "submitted_by"
+  ],
+  "title": "SuggestionRecord",
+  "type": "object"
+}

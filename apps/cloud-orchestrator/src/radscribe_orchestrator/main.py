@@ -35,6 +35,7 @@ from radscribe_schemas import (
     ReportTemplate,
     RuntimeFlags,
     Session,
+    SuggestionRecord,
     UserProfile,
     UserRole,
     now_ms,
@@ -148,6 +149,14 @@ class DictationTranscriptRequest(BaseModel):
 class QAResolveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     resolution: QAResolutionAction
+
+
+class SuggestionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    category: str = Field(default="workflow")
+    title: str = Field(..., min_length=3, max_length=160)
+    description: str = Field(..., min_length=5, max_length=4000)
+    page_context: Optional[str] = Field(default=None, max_length=120)
 
 
 def create_app(
@@ -762,6 +771,36 @@ def create_app(
             "estimated_total_usd": total_usd,
             "event_count": len(events),
         }
+
+    # --- Help & Suggestions Feedback Box ---
+    @app.get("/api/v1/suggestions")
+    def list_suggestions(
+        limit: int = 100,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> list[dict[str, Any]]:
+        return [s.model_dump(mode="json") for s in store.list_suggestions(limit=limit)]
+
+    @app.post("/api/v1/suggestions")
+    def create_suggestion(
+        payload: SuggestionCreateRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        record = SuggestionRecord(
+            category=payload.category,  # type: ignore[arg-type]
+            title=payload.title.strip(),
+            description=payload.description.strip(),
+            submitted_by=principal.user_id,
+            page_context=payload.page_context,
+            status="submitted",
+            created_at=datetime.now(timezone.utc),
+        )
+        saved = store.create_suggestion(record)
+        _audit(
+            principal,
+            "suggestion.submitted",
+            details={"suggestion_id": saved.suggestion_id, "category": saved.category, "title": saved.title},
+        )
+        return saved.model_dump(mode="json")
 
     return app
 

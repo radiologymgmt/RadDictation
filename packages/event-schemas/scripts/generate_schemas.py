@@ -31,6 +31,7 @@ from radscribe_schemas import (  # noqa: E402
     ReportTemplate,
     RuntimeFlags,
     Session,
+    SuggestionRecord,
     UsageTelemetryEvent,
     UserProfile,
 )
@@ -52,6 +53,7 @@ EXPORTED_MODELS: list[type[BaseModel]] = [
     MeasurementTokenNode,
     ReportDocument,
     Session,
+    SuggestionRecord,
     DictationTranscriptEvent,
     UsageTelemetryEvent,
     AuditLogEntry,

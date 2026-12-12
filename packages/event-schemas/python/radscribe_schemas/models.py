@@ -471,3 +471,18 @@ class DemoCasePreset(BaseModel):
     prior_report_summary: str
     prior_markings: list[PriorMarkingRecord] = Field(default_factory=list)
     scripted_demo_steps: list[str] = Field(default_factory=list)
+
+
+class SuggestionRecord(BaseModel):
+    """User-submitted workflow/product improvement suggestion from the Help section."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    suggestion_id: str = Field(default_factory=generate_uuidv7)
+    category: Literal["workflow", "templates", "priors_upload", "calibration", "qa_rules", "other"] = "workflow"
+    title: str = Field(..., min_length=3, max_length=160)
+    description: str = Field(..., min_length=5, max_length=4000)
+    submitted_by: str
+    page_context: Optional[str] = Field(default=None, max_length=120)
+    status: Literal["submitted", "reviewed", "planned"] = "submitted"
+    created_at: Optional[datetime] = None
