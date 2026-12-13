@@ -31,6 +31,7 @@ export class LoopbackAgentClient {
   private ws: WebSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private closedManually = false;
+  private hasConnectedOnce = false;
 
   constructor(
     private readonly url: string,
@@ -46,6 +47,7 @@ export class LoopbackAgentClient {
       const ws = new WebSocket(this.url);
       this.ws = ws;
       ws.onopen = () => {
+        this.hasConnectedOnce = true;
         this.onStateChange("connected");
         this.requestMonitors();
       };
@@ -72,8 +74,9 @@ export class LoopbackAgentClient {
       };
       ws.onclose = () => {
         this.onStateChange("offline");
-        if (!this.closedManually) {
-          this.reconnectTimer = setTimeout(() => this.connect(), 3000);
+        // Only auto-reconnect if a local desktop agent was actually running in this session
+        if (!this.closedManually && this.hasConnectedOnce) {
+          this.reconnectTimer = setTimeout(() => this.connect(), 5000);
         }
       };
       ws.onerror = () => {

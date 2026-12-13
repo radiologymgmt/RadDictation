@@ -2,9 +2,10 @@
  * Production HTTP + Authenticated WebSocket Upgrade Proxy for Cloud Run (radscribe-web).
  * - Spawns Next.js standalone server on internal loopback port 3001.
  * - Proxies HTTP requests to 127.0.0.1:3001.
- * - Intercepts WebSocket upgrades on /ws/dictation and tunnels them over TCP/TLS to private
- *   ORCHESTRATOR_INTERNAL_URL with a Google Cloud OIDC ID token (radscribe-web-sa).
- * Zero external npm dependencies; preserves Direct IAP (radmgmt.org) and private orchestrator IAM.
+ * - Intercepts WebSocket upgrades on /ws/dictation and tunnels them over HTTP/1.1 TLS to private
+ *   ORCHESTRATOR_INTERNAL_URL with ONLY allowlisted WebSocket handshake headers + Google Cloud
+ *   OIDC ID token (radscribe-web-sa), stripping all incoming IAP / proxy / cookie headers so
+ *   Cloud Run IAM cleanly validates the service-to-service OIDC token.
  */
 
 import http from "node:http";
@@ -22,6 +23,15 @@ const UPSTREAM = (
   process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ||
   "http://127.0.0.1:8000"
 ).replace(/\/+$/, "");
+
+const ALLOWED_WS_HEADERS = new Set([
+  "upgrade",
+  "connection",
+  "sec-websocket-key",
+  "sec-websocket-version",
+  "sec-websocket-protocol",
+  "sec-websocket-extensions",
+]);
 
 // Launch Next.js standalone server internally
 const nextServerPath = path.join(__dirname, "server.js");
@@ -43,9 +53,13 @@ async function fetchCloudRunIdToken(audience) {
   try {
     const metaUrl = `http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}`;
     const res = await fetch(metaUrl, { headers: { "Metadata-Flavor": "Google" } });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.error(`Metadata ID token fetch failed: HTTP ${res.status}`);
+      return null;
+    }
     return (await res.text()).trim();
-  } catch {
+  } catch (err) {
+    console.error("Metadata ID token fetch error:", err instanceof Error ? err.message : String(err));
     return null;
   }
 }
@@ -86,22 +100,21 @@ server.on("upgrade", async (req, clientSocket, head) => {
     const port = Number(target.port || (isTls ? 443 : 80));
     const idToken = await fetchCloudRunIdToken(UPSTREAM);
 
-    const connectOpts = isTls
-      ? { host: target.hostname, port, servername: target.hostname }
-      : { host: target.hostname, port };
+    const upstreamSocket = isTls
+      ? tls.connect({
+          host: target.hostname,
+          port,
+          servername: target.hostname,
+          ALPNProtocols: ["http/1.1"],
+        })
+      : net.connect({ host: target.hostname, port });
 
-    const upstreamSocket = isTls ? tls.connect(connectOpts) : net.connect(connectOpts);
-
-    upstreamSocket.on("connect", () => {
+    const onConnected = () => {
       const headerLines = [`GET ${reqUrl} HTTP/1.1`, `Host: ${target.host}`];
       for (const [k, v] of Object.entries(req.headers)) {
         if (!v) continue;
         const low = k.toLowerCase();
-        if (low === "host") continue;
-        if (low === "authorization" && idToken) {
-          headerLines.push(`x-forwarded-authorization: ${Array.isArray(v) ? v.join(", ") : v}`);
-          continue;
-        }
+        if (!ALLOWED_WS_HEADERS.has(low)) continue;
         headerLines.push(`${k}: ${Array.isArray(v) ? v.join(", ") : v}`);
       }
       if (idToken) {
@@ -112,7 +125,13 @@ server.on("upgrade", async (req, clientSocket, head) => {
 
       upstreamSocket.pipe(clientSocket);
       clientSocket.pipe(upstreamSocket);
-    });
+    };
+
+    if (isTls) {
+      upstreamSocket.once("secureConnect", onConnected);
+    } else {
+      upstreamSocket.once("connect", onConnected);
+    }
 
     const cleanup = () => {
       try {

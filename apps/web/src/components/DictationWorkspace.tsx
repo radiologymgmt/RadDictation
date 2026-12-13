@@ -290,7 +290,6 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
         if (connected) {
           const pending = consumePendingLaunch(sessionId);
           if (pending) {
-            setActiveScheduleId(pending.exam.schedule_id);
             setTemplateId(pending.templateId);
             setMonitorMode(pending.monitorMode);
             const activeIds =
@@ -300,12 +299,18 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
                   ? ["monitor_2"]
                   : ["monitor_1", "monitor_2"];
             loopbackRef.current?.setMonitorSelection(pending.monitorMode, activeIds);
-            client.selectScheduleExam(pending.exam);
+            if (pending.exam) {
+              setActiveScheduleId(pending.exam.schedule_id);
+              client.selectScheduleExam(pending.exam);
+              setStatusNote(`Loaded ${pending.exam.exam_name} (${pending.exam.accession_number})`);
+            } else {
+              client.resetSession(pending.templateId);
+              setStatusNote(`Started ad-hoc dictation session`);
+            }
             client.updateActiveMonitors(activeIds);
             pending.preselectedMacroIds.forEach((mid, idx) => {
               window.setTimeout(() => client.applyMacro(mid), 150 + idx * 120);
             });
-            setStatusNote(`Loaded ${pending.exam.exam_name} (${pending.exam.accession_number})`);
           }
         }
       },
@@ -344,8 +349,15 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
     };
   }, [sessionId]);
 
-  // Connect local loopback workstation-agent WebSocket (<150ms path + dual-monitor control)
-  useEffect(() => {
+  // Opt-in local loopback workstation-agent WebSocket (<150ms path + dual-monitor control)
+  // Avoids noisy browser console connection errors when running in cloud-only mode without the desktop daemon.
+  const handleToggleLocalAgent = useCallback(() => {
+    if (loopbackRef.current) {
+      loopbackRef.current.disconnect();
+      loopbackRef.current = null;
+      setLoopbackState("offline");
+      return;
+    }
     const wsUrl = process.env.NEXT_PUBLIC_AGENT_WS_URL || "ws://127.0.0.1:8765/ws";
     const client = new LoopbackAgentClient(
       wsUrl,
@@ -362,15 +374,26 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
           return [...prev, ev];
         });
       },
-      setLoopbackState,
+      (state) => {
+        setLoopbackState(state);
+        if (state === "offline" && loopbackRef.current === client) {
+          loopbackRef.current = null;
+        }
+      },
       (monState) => {
         setMonitorMode(monState.selectionMode);
         if (monState.monitors.length > 0) setDetectedMonitors(monState.monitors);
       }
     );
-    client.connect();
     loopbackRef.current = client;
-    return () => client.disconnect();
+    client.connect();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      loopbackRef.current?.disconnect();
+      loopbackRef.current = null;
+    };
   }, []);
 
   // Initialize 16kHz PCM capture
@@ -904,7 +927,13 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               {loopbackState === "connected" ? <Wifi className="h-3.5 w-3.5 text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5 text-slate-500" />}
-              <span>{loopbackState}</span>
+              <button
+                type="button"
+                onClick={handleToggleLocalAgent}
+                className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 hover:border-sky-500/50 hover:text-sky-300"
+              >
+                {loopbackState === "connected" ? "Agent Live" : loopbackState === "connecting" ? "Connecting..." : "Connect Agent"}
+              </button>
               {lastOcrLatencyMs !== null && (
                 <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
                   {lastOcrLatencyMs.toFixed(1)}ms
@@ -959,21 +988,27 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
             </Link>
           </div>
 
-          <select
-            aria-label="Switch scheduled exam"
-            value={activeScheduleId ?? ""}
-            onChange={(e) => {
-              const found = scheduleItems.find((item) => item.schedule_id === e.target.value);
-              if (found) handleSelectScheduleExam(found);
-            }}
-            className="h-8 w-full rounded border border-slate-700 bg-slate-950 px-2 text-[11px] font-medium text-slate-100"
-          >
-            {scheduleItems.map((exam) => (
-              <option key={exam.schedule_id} value={exam.schedule_id}>
-                {exam.scheduled_time} · {exam.modality} · {exam.exam_name} ({exam.accession_number})
-              </option>
-            ))}
-          </select>
+          {scheduleItems.length > 0 ? (
+            <select
+              aria-label="Switch scheduled exam"
+              value={activeScheduleId ?? ""}
+              onChange={(e) => {
+                const found = scheduleItems.find((item) => item.schedule_id === e.target.value);
+                if (found) handleSelectScheduleExam(found);
+              }}
+              className="h-8 w-full rounded border border-slate-700 bg-slate-950 px-2 text-[11px] font-medium text-slate-100"
+            >
+              {scheduleItems.map((exam) => (
+                <option key={exam.schedule_id} value={exam.schedule_id}>
+                  {exam.scheduled_time} · {exam.modality} · {exam.exam_name} ({exam.accession_number})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="rounded border border-dashed border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-500">
+              No worklist CSV loaded. Upload below or open Worklist.
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="template-select" className="shrink-0 text-[11px] text-slate-400">
@@ -1039,46 +1074,9 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
 
           {toolTab === "pacs_priors" && (
             <div className="space-y-3">
-              {/* Guided Demo Case Sequence */}
+              {/* Dual-Monitor Caliper Test Triggers */}
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-medium text-slate-400">Guided Dictation Case</label>
-                <select
-                  value={selectedScriptId}
-                  onChange={(e) => {
-                    setSelectedScriptId(e.target.value);
-                    setScriptCursor(0);
-                  }}
-                  className="h-8 w-full rounded border border-slate-700 bg-slate-950 px-2 text-[11px] text-slate-200"
-                >
-                  {DEMO_DICTATION_SCRIPTS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleStepScript}
-                    className="inline-flex h-8 items-center justify-center gap-1 rounded border border-slate-700 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
-                  >
-                    <StepForward className="h-3 w-3" />
-                    Line {scriptCursor + 1}/{activeScript.utterances.length}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRunFullScript}
-                    className="inline-flex h-8 items-center justify-center gap-1 rounded bg-slate-700 text-[11px] font-semibold text-white hover:bg-slate-600"
-                  >
-                    <Play className="h-3 w-3" />
-                    Run Case
-                  </button>
-                </div>
-              </div>
-
-              {/* Dual-Monitor Demo Caliper Triggers */}
-              <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
-                <div className="text-[11px] font-medium text-slate-400">Simulate Dual-Monitor PACS Calipers</div>
+                <div className="text-[11px] font-medium text-slate-400">Dual-Monitor PACS Caliper Capture</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"

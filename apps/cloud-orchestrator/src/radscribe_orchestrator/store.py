@@ -437,13 +437,9 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
 
     def upsert_prior_marking(self, prior: PriorMarkingRecord) -> PriorMarkingRecord:
         super().upsert_prior_marking(prior)
-        (
-            self._db.collection("prior_studies")
-            .document(prior.study_id)
-            .collection("markings")
-            .document(prior.prior_marking_id)
-            .set(prior.model_dump(mode="json"))
-        )
+        study_ref = self._db.collection("prior_studies").document(prior.study_id)
+        study_ref.set({"study_id": prior.study_id, "updated_at": datetime.now(timezone.utc).isoformat()}, merge=True)
+        study_ref.collection("markings").document(prior.prior_marking_id).set(prior.model_dump(mode="json"))
         return prior
 
     def get_prior_marking(self, study_id: str, prior_marking_id: str) -> Optional[PriorMarkingRecord]:
@@ -459,17 +455,24 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
         return super().get_prior_marking(study_id, prior_marking_id)
 
     def list_prior_markings(self, study_id: Optional[str] = None) -> list[PriorMarkingRecord]:
-        if study_id:
-            docs = [
-                PriorMarkingRecord.model_validate(d.to_dict())
-                for d in self._db.collection("prior_studies").document(study_id).collection("markings").limit(200).stream()
-            ]
-            return docs or super().list_prior_markings(study_id)
-        docs = [
-            PriorMarkingRecord.model_validate(d.to_dict())
-            for d in self._db.collection_group("markings").where("prior_marking_id", ">", "").limit(200).stream()
-        ]
-        return docs or super().list_prior_markings(None)
+        try:
+            if study_id:
+                docs = [
+                    PriorMarkingRecord.model_validate(d.to_dict())
+                    for d in self._db.collection("prior_studies").document(study_id).collection("markings").limit(200).stream()
+                ]
+                return docs or super().list_prior_markings(study_id)
+
+            # Avoid unindexed collection_group range queries: enumerate prior_studies documents directly
+            results: list[PriorMarkingRecord] = []
+            for study_ref in self._db.collection("prior_studies").list_documents():
+                for d in study_ref.collection("markings").limit(100).stream():
+                    data = d.to_dict()
+                    if data and "prior_marking_id" in data:
+                        results.append(PriorMarkingRecord.model_validate(data))
+            return results or super().list_prior_markings(None)
+        except Exception:
+            return super().list_prior_markings(study_id)
 
     def list_templates(self) -> list[ReportTemplate]:
         docs = [ReportTemplate.model_validate(d.to_dict()) for d in self._db.collection("report_templates").limit(50).stream()]

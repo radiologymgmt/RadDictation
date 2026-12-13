@@ -21,6 +21,7 @@ export class DictationWsClient {
   private ws: WebSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
+  private reconnectAttempts = 0;
 
   constructor(private readonly opts: DictationWsOptions) {}
 
@@ -40,6 +41,7 @@ export class DictationWsClient {
       this.ws = ws;
 
       ws.onopen = () => {
+        this.reconnectAttempts = 0;
         this.opts.onConnectionChange(true);
         this.sendJson({
           type: "init_session",
@@ -64,8 +66,10 @@ export class DictationWsClient {
 
       ws.onclose = () => {
         this.opts.onConnectionChange(false);
-        if (!this.disposed) {
-          this.reconnectTimer = setTimeout(() => this.connect(), 2500);
+        if (!this.disposed && this.reconnectAttempts < 6) {
+          this.reconnectAttempts += 1;
+          const delayMs = Math.min(15000, 1500 * Math.pow(2, this.reconnectAttempts - 1));
+          this.reconnectTimer = setTimeout(() => this.connect(), delayMs);
         }
       };
 
