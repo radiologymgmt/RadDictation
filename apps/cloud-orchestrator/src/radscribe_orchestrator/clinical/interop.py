@@ -71,9 +71,18 @@ def render_plain_text_report(
         add_line("hdr_comparison", f"{_format_header('COMPARISON', style_profile)}: None.")
 
     add_line("hdr_findings", f"\n{_format_header('FINDINGS', style_profile)}:", is_header=True)
+    pelvis_started = False
+    abdomen_started = False
     for fdef in template.fields:
         if fdef.field_id == "impression":
             continue
+        if template.template_id == "mri_abdomen_pelvis":
+            if not abdomen_started and fdef.field_id == "liver":
+                abdomen_started = True
+                add_line("hdr_abdomen", f"\n{_format_header('ABDOMEN', style_profile)}:", is_header=True)
+            if not pelvis_started and fdef.field_id == "reproductive":
+                pelvis_started = True
+                add_line("hdr_pelvis", f"\n{_format_header('PELVIS', style_profile)}:", is_header=True)
         st = fields.get(fdef.field_id)
         txt = st.text if st else fdef.default_normal
         add_line(

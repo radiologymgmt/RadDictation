@@ -1,11 +1,15 @@
 import type { ClinicalTemplate, ClinicalVoiceMacro, FieldState, PatientContext, StyleProfile } from "./types";
 
 export const DEFAULT_VOICE_MACROS: ClinicalVoiceMacro[] = [
-  { macro_id: "macro_hepatic_steatosis", trigger_phrase: "hepatic steatosis", label: "Hepatic Steatosis", field_id: "liver_biliary", text: "Diffuse hepatic steatosis without focal hepatic mass or biliary ductal dilatation.", laterality: "right", is_abnormal: true, modalities: ["CT_CAP", "CT", "MRI"] },
-  { macro_id: "macro_simple_renal_cyst", trigger_phrase: "simple renal cyst", label: "Simple Renal Cyst (Bosniak I)", field_id: "kidneys_ureters", text: "Subcentimeter homogeneous low-attenuation simple cortical renal cyst (Bosniak I), benign, requiring no follow-up.", laterality: "bilateral", is_abnormal: true, modalities: ["CT_CAP", "CT", "MRI"] },
-  { macro_id: "macro_cholelithiasis", trigger_phrase: "cholelithiasis", label: "Uncomplicated Cholelithiasis", field_id: "liver_biliary", text: "Cholelithiasis without gallbladder wall thickening, pericholecystic fluid, or biliary ductal dilatation.", laterality: "right", is_abnormal: true, modalities: ["CT_CAP", "CT", "MRI"] },
-  { macro_id: "macro_adrenal_adenoma", trigger_phrase: "adrenal adenoma", label: "Lipid-Rich Adrenal Adenoma", field_id: "adrenals", text: "Benign-appearing lipid-rich adrenal adenoma measuring <= 10 HU; no further follow-up required.", laterality: "bilateral", is_abnormal: true, modalities: ["CT_CAP", "CT", "MRI"] },
-  { macro_id: "macro_hepatic_hemangioma", trigger_phrase: "hepatic hemangioma", label: "Hepatic Hemangioma", field_id: "liver_biliary", text: "Benign hepatic hemangioma demonstrating peripheral nodular discontinuous enhancement with progressive centripetal fill-in.", laterality: "right", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_hepatic_steatosis", trigger_phrase: "hepatic steatosis", label: "Mild Hepatic Steatosis", field_id: "liver", text: "The liver is normal in morphology. Mild hepatic steatosis without focal suspicious hepatic lesion. The portal veins are patent. Patent hepatic veins.", laterality: "right", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_cholelithiasis", trigger_phrase: "cholelithiasis", label: "Uncomplicated Cholelithiasis", field_id: "biliary_system", text: "Cholelithiasis. No intrahepatic biliary ductal dilatation. The common duct is normal in caliber.", laterality: "right", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_simple_renal_cyst", trigger_phrase: "simple renal cyst", label: "Simple / Bosniak I-II Renal Cyst", field_id: "kidneys", text: "No hydronephrosis. Nephrograms are symmetric. No enhancing renal lesion. Simple/proteinaceous renal cyst (Bosniak I/II), benign.", laterality: "bilateral", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_renal_aml", trigger_phrase: "angiomyolipoma", label: "Renal Angiomyolipoma", field_id: "kidneys", text: "No hydronephrosis. Nephrograms are symmetric. No enhancing renal lesion. Fat-containing renal angiomyolipoma noted.", laterality: "bilateral", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_side_branch_ipmn", trigger_phrase: "side branch ipmn", label: "Side-Branch IPMN", field_id: "pancreas", text: "The pancreas is normal in signal. Subcentimeter pancreatic cyst without suspicious features, likely a side branch IPMN. No main pancreatic ductal dilatation.", laterality: "left", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_splenectomy", trigger_phrase: "splenectomy", label: "Prior Splenectomy", field_id: "spleen", text: "Splenectomy.", laterality: "left", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_retroverted_uterus", trigger_phrase: "retroverted uterus", label: "Retroverted Uterus", field_id: "reproductive", text: "Retroverted uterus. No suspicious adnexal mass.", laterality: "midline", is_abnormal: false, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_adrenal_adenoma", trigger_phrase: "adrenal adenoma", label: "Lipid-Rich Adrenal Adenoma", field_id: "adrenals", text: "Benign-appearing lipid-rich adrenal adenoma measuring <= 10 HU; no further follow-up required.", laterality: "bilateral", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
+  { macro_id: "macro_hepatic_hemangioma", trigger_phrase: "hepatic hemangioma", label: "Hepatic Hemangioma", field_id: "liver", text: "Benign hepatic hemangioma demonstrating peripheral nodular discontinuous enhancement with progressive centripetal fill-in.", laterality: "right", is_abnormal: true, modalities: ["MRI", "CT_CAP", "CT"] },
   { macro_id: "macro_diverticulosis", trigger_phrase: "diverticulosis", label: "Uncomplicated Diverticulosis", field_id: "bowel_peritoneum", text: "Scattered colonic diverticulosis without wall thickening, pericolonic stranding, or evidence of acute diverticulitis.", laterality: "midline", is_abnormal: true, modalities: ["CT_CAP", "CT"] },
   { macro_id: "macro_normal_appendix", trigger_phrase: "normal appendix", label: "Normal Appendix", field_id: "bowel_appendix", text: "The appendix is visualized, normal in caliber (< 6 mm), air-filled, and without surrounding inflammatory stranding.", laterality: "right", is_abnormal: false, modalities: ["CT", "CT_CAP"] },
   { macro_id: "macro_no_pe", trigger_phrase: "negative for pe", label: "Negative for Pulmonary Embolism", field_id: "pulmonary_arteries", text: "No filling defect within the central, lobar, segmental, or subsegmental pulmonary arteries to suggest pulmonary embolism.", laterality: "bilateral", is_abnormal: false, modalities: ["CT", "CT_CAP"] },
@@ -16,6 +20,31 @@ export const DEFAULT_VOICE_MACROS: ClinicalVoiceMacro[] = [
 ];
 
 export const CLINICAL_TEMPLATES: ClinicalTemplate[] = [
+  {
+    template_id: "mri_abdomen_pelvis",
+    name: "MRI OF THE ABDOMEN AND PELVIS WITHOUT/WITH CONTRAST",
+    modality: "MRI",
+    loinc_code: "24558-9",
+    indication_default: "Abdominal and pelvic evaluation.",
+    technique_default: "Multiplanar, multisequence MRI of the abdomen and pelvis was performed, from the dome of diaphragm through the pubic symphysis, before and after the uneventful administration of Gadavist intravenous contrast.",
+    fields: [
+      { field_id: "liver", label: "LIVER", default_normal: "The liver is normal in morphology. Normal hepatic signal intensity. No evidence for fat or iron deposition. The parenchyma enhances homogeneously without suspicious focal lesion. The portal veins are patent. Patent hepatic veins.", anatomy_side: "right" },
+      { field_id: "biliary_system", label: "BILIARY SYSTEM", default_normal: "No intrahepatic biliary ductal dilatation. The common duct is normal in caliber.", anatomy_side: "right" },
+      { field_id: "spleen", label: "SPLEEN", default_normal: "The spleen is normal in size. No focal suspicious splenic lesion. Patent splenic vein.", anatomy_side: "left" },
+      { field_id: "pancreas", label: "PANCREAS", default_normal: "The pancreas is normal in signal. No main pancreatic ductal dilatation.", anatomy_side: "left" },
+      { field_id: "adrenals", label: "ADRENAL GLANDS", default_normal: "No adrenal gland mass.", anatomy_side: "bilateral" },
+      { field_id: "kidneys", label: "KIDNEYS", default_normal: "No hydronephrosis. Nephrograms are symmetric. No enhancing renal lesion.", anatomy_side: "bilateral" },
+      { field_id: "lymph_nodes_peritoneum", label: "LYMPH NODES/PERITONEUM", default_normal: "No abdominal lymphadenopathy or ascites.", anatomy_side: "midline" },
+      { field_id: "gi", label: "GI", default_normal: "No bowel obstruction.", anatomy_side: "midline" },
+      { field_id: "vessels", label: "VESSELS", default_normal: "No abdominal aortic aneurysm. Normal caliber abdominal aorta.", anatomy_side: "midline" },
+      { field_id: "abdominal_wall", label: "ABDOMINAL WALL", default_normal: "Intact abdominal wall without hernia.", anatomy_side: "midline" },
+      { field_id: "reproductive", label: "REPRODUCTIVE", default_normal: "Unremarkable pelvic reproductive organs without suspicious adnexal mass.", anatomy_side: "midline" },
+      { field_id: "pelvic_sidewalls_groin", label: "PELVIC SIDE WALLS AND GROIN", default_normal: "No lymphadenopathy.", anatomy_side: "bilateral" },
+      { field_id: "bladder", label: "BLADDER", default_normal: "Unremarkable.", anatomy_side: "midline" },
+      { field_id: "msk", label: "MSK", default_normal: "No suspicious osseous lesion.", anatomy_side: "unspecified" },
+      { field_id: "impression", label: "IMPRESSION", default_normal: "No acute abnormality in the abdomen or pelvis.", anatomy_side: "unspecified" },
+    ],
+  },
   {
     template_id: "ct_cap_default",
     name: "CT Chest, Abdomen, and Pelvis with Contrast",
@@ -34,24 +63,6 @@ export const CLINICAL_TEMPLATES: ClinicalTemplate[] = [
       { field_id: "pelvis_reproductive", label: "Pelvis and Reproductive Organs", default_normal: "Urinary bladder and pelvic organs are unremarkable without pelvic mass or free fluid.", anatomy_side: "midline" },
       { field_id: "bones_soft_tissues", label: "Bones and Soft Tissues", default_normal: "No suspicious lytic or blastic osseous lesion. Visualized soft tissues are unremarkable.", anatomy_side: "unspecified" },
       { field_id: "impression", label: "Impression", default_normal: "No acute cardiopulmonary, abdominal, or pelvic abnormality.", anatomy_side: "unspecified" },
-    ],
-  },
-  {
-    template_id: "mri_abdomen_pelvis",
-    name: "MRI Abdomen and Pelvis with and without Contrast",
-    modality: "MRI",
-    loinc_code: "24558-9",
-    indication_default: "Characterization of hepatic lesion and pelvic surveillance.",
-    technique_default: "Multiplanar T1/T2, DWI, and dynamic multiphasic post-gadolinium MRI of the abdomen and pelvis.",
-    fields: [
-      { field_id: "liver_biliary", label: "Liver and Biliary Tree", default_normal: "Normal hepatic morphology and signal intensity without focal lesion or biliary dilatation.", anatomy_side: "right" },
-      { field_id: "pancreas_spleen", label: "Pancreas and Spleen", default_normal: "Pancreas and spleen demonstrate normal signal intensity without focal mass.", anatomy_side: "left" },
-      { field_id: "adrenals", label: "Adrenal Glands", default_normal: "Bilateral adrenal glands are unremarkable.", anatomy_side: "bilateral" },
-      { field_id: "kidneys_ureters", label: "Kidneys and Collecting Systems", default_normal: "Symmetric renal enhancement without hydronephrosis or suspicious solid renal mass.", anatomy_side: "bilateral" },
-      { field_id: "pelvis_reproductive", label: "Pelvis and Reproductive Organs", default_normal: "Urinary bladder and pelvic viscera are unremarkable without mass or lymphadenopathy.", anatomy_side: "midline" },
-      { field_id: "bowel_peritoneum", label: "Bowel, Mesentery, and Peritoneum", default_normal: "No bowel wall thickening, ascites, or peritoneal nodularity.", anatomy_side: "midline" },
-      { field_id: "bones_soft_tissues", label: "Osseous Structures and Soft Tissues", default_normal: "No suspicious marrow-replacing lesion.", anatomy_side: "unspecified" },
-      { field_id: "impression", label: "Impression", default_normal: "No acute abdominal or pelvic MRI abnormality.", anatomy_side: "unspecified" },
     ],
   },
   {

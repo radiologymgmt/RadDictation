@@ -187,3 +187,70 @@ def test_offline_style_profiler_dlp_and_extraction() -> None:
     assert prof["radiologist_name"] == "Dr. Hopkins"
     assert prof["unit_rule"] == "always_mm"
     assert prof["impression_format"] == "numbered"
+
+
+def test_ny_imaging_mri_abdomen_pelvis_base_template_and_multi_clause_override() -> None:
+    client = _make_client()
+    with client.websocket_connect("/ws/dictation") as ws:
+        ws.send_json({"type": "init_session", "sessionId": "ws_mri_01", "templateId": "mri_abdomen_pelvis"})
+        init_state = ws.receive_json()
+        assert init_state["type"] == "state_sync"
+        assert init_state["templateId"] == "mri_abdomen_pelvis"
+        # Verify exact NY Imaging normal baselines are pre-populated
+        assert init_state["fields"]["liver"]["text"] == (
+            "The liver is normal in morphology. Normal hepatic signal intensity. "
+            "No evidence for fat or iron deposition. The parenchyma enhances homogeneously "
+            "without suspicious focal lesion. The portal veins are patent. Patent hepatic veins."
+        )
+        assert init_state["fields"]["biliary_system"]["text"] == (
+            "No intrahepatic biliary ductal dilatation. The common duct is normal in caliber."
+        )
+        assert init_state["fields"]["spleen"]["text"] == (
+            "The spleen is normal in size. No focal suspicious splenic lesion. Patent splenic vein."
+        )
+        assert init_state["fields"]["kidneys"]["text"] == (
+            "No hydronephrosis. Nephrograms are symmetric. No enhancing renal lesion."
+        )
+        assert init_state["fields"]["reproductive"]["text"] == (
+            "Unremarkable pelvic reproductive organs without suspicious adnexal mass."
+        )
+        assert init_state["fields"]["bladder"]["text"] == "Unremarkable."
+
+        # Multi-clause free speech should route each clause and override normal baselines
+        ws.send_json(
+            {
+                "type": "utterance_text",
+                "text": "Cholelithiasis without wall thickening. Right kidney angiomyolipoma measures 1.4 cm. Prior splenectomy.",
+                "source": "speech",
+            }
+        )
+        s1 = ws.receive_json()
+        assert "Cholelithiasis" in s1["fields"]["biliary_system"]["text"]
+        assert "common duct is normal" not in s1["fields"]["biliary_system"]["text"]
+        assert s1["fields"]["biliary_system"]["is_abnormal"] is True
+
+        assert "1.4 cm" in s1["fields"]["kidneys"]["text"]
+        assert "No enhancing renal lesion." not in s1["fields"]["kidneys"]["text"]
+        assert s1["fields"]["kidneys"]["is_abnormal"] is True
+
+        assert "splenectomy" in s1["fields"]["spleen"]["text"].lower()
+        assert "normal in size" not in s1["fields"]["spleen"]["text"].lower()
+        assert s1["fields"]["spleen"]["is_abnormal"] is True
+
+        # Unchanged organs retain exact NY Imaging baseline
+        assert s1["fields"]["liver"]["text"].startswith("The liver is normal in morphology.")
+        assert s1["fields"]["liver"]["is_abnormal"] is False
+
+    # Verify deterministic ABDOMEN: and PELVIS: rendering in HL7 export
+    r_hl7 = client.post(
+        "/api/v1/export/hl7",
+        headers=AUTH_HEADERS,
+        json={"sessionId": "ws_mri_01", "accessionNumber": "MRI-2026-4410"},
+    )
+    assert r_hl7.status_code == 200
+    hl7_body = r_hl7.json()["hl7"]
+    assert "ABDOMEN:" in hl7_body
+    assert "PELVIS:" in hl7_body
+    assert "Cholelithiasis" in hl7_body
+    assert "1.4 cm" in hl7_body
+

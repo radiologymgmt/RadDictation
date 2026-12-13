@@ -434,11 +434,20 @@ class DictationSessionEngine:
         if macro is None:
             return state
         tpl = get_clinical_template(state.template_id)
-        target_field_id = macro.field_id if any(f.field_id == macro.field_id for f in tpl.fields) else tpl.fields[0].field_id
+        # Smart cross-template field fallback (e.g. liver -> liver_biliary, kidneys -> kidneys_ureters)
+        field_ids = [f.field_id for f in tpl.fields]
+        if macro.field_id in field_ids:
+            target_field_id = macro.field_id
+        else:
+            prefix = macro.field_id.split("_")[0]
+            target_field_id = next(
+                (fid for fid in field_ids if prefix in fid or fid in macro.field_id),
+                tpl.fields[0].field_id,
+            )
         undo_depth = self._push_undo_snapshot(state)
         utt_id = f"utt_macro_{now_ms()}"
         op = DeltaOp(
-            action=DeltaOpAction.UPSERT,
+            action=DeltaOpAction.REPLACE,
             field_id=target_field_id,
             value=macro.text,
             laterality=macro.laterality,

@@ -59,45 +59,84 @@ def _extract_measurements(text: str) -> list[DeltaMeasurement]:
     return out
 
 
-def _deterministic_route(text: str, template: ClinicalTemplateDef) -> list[DeltaOp]:
-    """Zero-cost deterministic anatomical keyword router for standby mode and unit tests."""
-    low = text.lower().strip()
+def _deterministic_route_clause(clause: str, template: ClinicalTemplateDef) -> Optional[DeltaOp]:
+    """Route a single spoken clinical clause into the highest-scoring template field."""
+    low = clause.lower().strip()
     if not low:
-        return []
+        return None
 
     best_field = template.fields[0].field_id
     best_score = -1
     for fdef in template.fields:
         score = 0
-        if fdef.label.lower() in low:
-            score += 5
+        lbl = fdef.label.lower()
+        if re.search(rf"\b{re.escape(lbl)}\b", low):
+            score += 8
         for kw in fdef.keywords:
-            if kw in low:
-                score += 2
+            if len(kw) <= 3:
+                if re.search(rf"\b{re.escape(kw)}\b", low):
+                    score += 3
+            elif kw in low:
+                score += 3 if len(kw) >= 6 else 2
         if score > best_score:
             best_score = score
             best_field = fdef.field_id
 
     if best_score <= 0:
-        # Fallback to first non-impression field
         best_field = next((f.field_id for f in template.fields if f.field_id != "impression"), template.fields[0].field_id)
 
-    cleaned_val = re.sub(r"^(?:impression|findings)\s*:\s*", "", text.strip(), flags=re.IGNORECASE)
+    # Strip explicit section prefix if dictated (e.g. "Liver: ...", "Kidneys: ...")
+    cleaned_val = clause.strip()
+    for fdef in template.fields:
+        prefix_re = re.compile(rf"^(?:{re.escape(fdef.label)}|impression|findings)\s*[:,-]\s*", re.IGNORECASE)
+        if prefix_re.match(cleaned_val):
+            cleaned_val = prefix_re.sub("", cleaned_val).strip()
+            break
     if cleaned_val and cleaned_val[-1] not in ".!?":
         cleaned_val += "."
 
     crit_hits = detect_critical_findings_deterministic(cleaned_val)
-    return [
-        DeltaOp(
-            action=DeltaOpAction.UPSERT,
-            field_id=best_field,
-            value=cleaned_val,
-            laterality=_detect_laterality(cleaned_val),
-            measurements=_extract_measurements(cleaned_val),
-            is_negated=bool(_NEGATED_RE.search(cleaned_val)),
-            acr_critical_cue=crit_hits[0] if crit_hits else None,
-        )
-    ]
+    return DeltaOp(
+        action=DeltaOpAction.REPLACE,
+        field_id=best_field,
+        value=cleaned_val,
+        laterality=_detect_laterality(cleaned_val),
+        measurements=_extract_measurements(cleaned_val),
+        is_negated=bool(_NEGATED_RE.search(cleaned_val)),
+        acr_critical_cue=crit_hits[0] if crit_hits else None,
+    )
+
+
+def _deterministic_route(text: str, template: ClinicalTemplateDef) -> list[DeltaOp]:
+    """Zero-cost multi-clause anatomical router that cleanly overrides matching template sections."""
+    stripped = text.strip()
+    if not stripped:
+        return []
+
+    # Split multi-sentence dictation so findings for different organs populate their respective fields
+    clauses = [c.strip() for c in re.split(r"(?<=[.!?])\s+|\n+", stripped) if c.strip()]
+    grouped: dict[str, DeltaOp] = {}
+    order: list[str] = []
+
+    for clause in clauses:
+        op = _deterministic_route_clause(clause, template)
+        if op is None:
+            continue
+        if op.field_id in grouped:
+            prev = grouped[op.field_id]
+            grouped[op.field_id] = prev.model_copy(
+                update={
+                    "value": f"{prev.value.rstrip()} {op.value.strip()}".strip(),
+                    "measurements": [*prev.measurements, *op.measurements],
+                    "is_negated": prev.is_negated and op.is_negated,
+                    "acr_critical_cue": prev.acr_critical_cue or op.acr_critical_cue,
+                }
+            )
+        else:
+            grouped[op.field_id] = op
+            order.append(op.field_id)
+
+    return [grouped[fid] for fid in order]
 
 
 def _vertex_generate_json(

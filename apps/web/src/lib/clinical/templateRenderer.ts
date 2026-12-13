@@ -46,8 +46,20 @@ export function renderPlainTextReport(
   );
 
   push("hdr_findings", `\n${fmtHeader("FINDINGS", style)}:`, true);
+  let abdomenStarted = false;
+  let pelvisStarted = false;
   for (const f of template.fields) {
     if (f.field_id === "impression") continue;
+    if (template.template_id === "mri_abdomen_pelvis") {
+      if (!abdomenStarted && f.field_id === "liver") {
+        abdomenStarted = true;
+        push("hdr_abdomen", `\n${fmtHeader("ABDOMEN", style)}:`, true);
+      }
+      if (!pelvisStarted && f.field_id === "reproductive") {
+        pelvisStarted = true;
+        push("hdr_pelvis", `\n${fmtHeader("PELVIS", style)}:`, true);
+      }
+    }
     const st = fields[f.field_id];
     push(
       `fld_${f.field_id}`,
