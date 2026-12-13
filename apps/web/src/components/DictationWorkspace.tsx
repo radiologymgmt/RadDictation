@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import Link from "next/link";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   BookOpenCheck,
   Check,
   CheckCircle2,
@@ -54,10 +56,12 @@ import { renderPlainTextReport } from "@/lib/clinical/templateRenderer";
 import {
   CLINICAL_TEMPLATES,
   DEFAULT_STYLE_PROFILE,
+  DEFAULT_VOICE_MACROS,
   DEMO_DICTATION_SCRIPTS,
   buildDefaultFields,
   createDefaultPatientContext,
 } from "@/lib/clinical/templates";
+import { consumePendingLaunch, loadSavedWorklist, saveWorklist } from "@/lib/clinical/worklistStore";
 import type {
   ClinicalTemplate,
   ClinicalVoiceMacro,
@@ -114,7 +118,8 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   const [utterances, setUtterances] = useState<TranscriptUtterance[]>([]);
   const [safetyFlags, setSafetyFlags] = useState<SafetyFlag[]>([]);
   const [guidelines, setGuidelines] = useState<GuidelineRecommendation[]>([]);
-  const [macros, setMacros] = useState<ClinicalVoiceMacro[]>([]);
+  const [macros, setMacros] = useState<ClinicalVoiceMacro[]>(DEFAULT_VOICE_MACROS);
+  const [appliedMacroLabels, setAppliedMacroLabels] = useState<string[]>([]);
   const [parityIssues, setParityIssues] = useState<ParityIssue[]>([]);
   const [criticalComms, setCriticalComms] = useState<CriticalCommunicationLog[]>([]);
   const [draftedImpression, setDraftedImpression] = useState<string | null>(null);
@@ -133,9 +138,9 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   const [hidDeviceName, setHidDeviceName] = useState<string | null>(null);
   const [copiedReport, setCopiedReport] = useState(false);
 
-  // --- CSV Exam Schedule Worklist ---
-  const [scheduleItems, setScheduleItems] = useState<ExamScheduleItem[]>(DEFAULT_EXAM_SCHEDULE);
-  const [activeScheduleId, setActiveScheduleId] = useState<string | null>(DEFAULT_EXAM_SCHEDULE[0]?.schedule_id ?? null);
+  // --- CSV Exam Schedule Worklist (synced with Worklist landing page) ---
+  const [scheduleItems, setScheduleItems] = useState<ExamScheduleItem[]>(() => loadSavedWorklist());
+  const [activeScheduleId, setActiveScheduleId] = useState<string | null>(() => loadSavedWorklist()[0]?.schedule_id ?? null);
   const [scheduleWarnings, setScheduleWarnings] = useState<string[]>([]);
 
   // --- Dual-Monitor PACS Agent & Markings / Verified Priors ---
@@ -193,7 +198,12 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   );
 
   const visibleMacros = useMemo(
-    () => macros.filter((m) => m.modalities.includes(activeTemplate.modality) || m.modalities.includes("CT_CAP")),
+    () =>
+      macros.filter(
+        (m) =>
+          m.modalities.includes(activeTemplate.modality) ||
+          (activeTemplate.modality === "CT_CAP" && m.modalities.includes("CT"))
+      ),
     [macros, activeTemplate.modality]
   );
 
@@ -275,7 +285,30 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
       sessionId,
       templateId,
       styleProfile,
-      onConnectionChange: setWsConnected,
+      onConnectionChange: (connected) => {
+        setWsConnected(connected);
+        if (connected) {
+          const pending = consumePendingLaunch(sessionId);
+          if (pending) {
+            setActiveScheduleId(pending.exam.schedule_id);
+            setTemplateId(pending.templateId);
+            setMonitorMode(pending.monitorMode);
+            const activeIds =
+              pending.monitorMode === "monitor_1"
+                ? ["monitor_1"]
+                : pending.monitorMode === "monitor_2"
+                  ? ["monitor_2"]
+                  : ["monitor_1", "monitor_2"];
+            loopbackRef.current?.setMonitorSelection(pending.monitorMode, activeIds);
+            client.selectScheduleExam(pending.exam);
+            client.updateActiveMonitors(activeIds);
+            pending.preselectedMacroIds.forEach((mid, idx) => {
+              window.setTimeout(() => client.applyMacro(mid), 150 + idx * 120);
+            });
+            setStatusNote(`Loaded ${pending.exam.exam_name} (${pending.exam.accession_number})`);
+          }
+        }
+      },
       onError: (msg) => {
         setErrorMessage(msg);
         setIsProcessing(false);
@@ -286,9 +319,14 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
         if (payload.styleProfile) setStyleProfile(payload.styleProfile);
         setFields(payload.fields);
         setUtterances(payload.utterances);
+        setAppliedMacroLabels(
+          payload.utterances
+            .filter((u) => u.source === "voice_macro")
+            .map((u) => u.text.replace(/^Macro applied:\s*/i, "").trim())
+        );
         setSafetyFlags(payload.safetyFlags);
         setGuidelines(payload.guidelines || []);
-        setMacros(payload.macros || []);
+        if (payload.macros && payload.macros.length > 0) setMacros(payload.macros);
         setParityIssues(payload.parityIssues || []);
         setCriticalComms(payload.criticalComms || []);
         setDraftedImpression(payload.draftedImpression ?? null);
@@ -537,6 +575,7 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
     setScheduleWarnings(warnings);
     if (items.length > 0) {
       setScheduleItems(items);
+      saveWorklist(items);
       handleSelectScheduleExam(items[0]);
     }
     e.target.value = "";
@@ -910,64 +949,35 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
           </div>
         </section>
 
-        {/* 3. CSV Exam Schedule Worklist */}
-        <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+        {/* 3. Compact Scheduled Exam Switcher & Base Template */}
+        <section className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xs font-semibold text-white">Exam Schedule ({scheduleItems.length})</h2>
-              <p className="text-[11px] text-slate-400">1-click loads template &amp; demographics</p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleDownloadSampleCsv}
-                className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 px-2 text-[11px] text-slate-300 hover:bg-slate-800"
-              >
-                <Download className="h-3 w-3" />
-                Sample
-              </button>
-              <label className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-sky-500/40 bg-sky-600/15 px-2 text-[11px] font-medium text-sky-300 hover:bg-sky-600/25">
-                <Upload className="h-3 w-3" />
-                CSV
-                <input type="file" accept=".csv,text/csv" onChange={(e) => void handleCsvFileChange(e)} className="sr-only" />
-              </label>
-            </div>
+            <h2 className="text-xs font-semibold text-white">Scheduled Exam &amp; Template</h2>
+            <Link href="/" className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:underline">
+              <ArrowLeft className="h-3 w-3" />
+              Worklist ({scheduleItems.length})
+            </Link>
           </div>
 
-          {scheduleWarnings.length > 0 && (
-            <div className="rounded border border-amber-500/40 bg-amber-950/25 px-2.5 py-1.5 text-[11px] text-amber-200">
-              {scheduleWarnings[0]}
-            </div>
-          )}
+          <select
+            aria-label="Switch scheduled exam"
+            value={activeScheduleId ?? ""}
+            onChange={(e) => {
+              const found = scheduleItems.find((item) => item.schedule_id === e.target.value);
+              if (found) handleSelectScheduleExam(found);
+            }}
+            className="h-8 w-full rounded border border-slate-700 bg-slate-950 px-2 text-[11px] font-medium text-slate-100"
+          >
+            {scheduleItems.map((exam) => (
+              <option key={exam.schedule_id} value={exam.schedule_id}>
+                {exam.scheduled_time} · {exam.modality} · {exam.exam_name} ({exam.accession_number})
+              </option>
+            ))}
+          </select>
 
-          <div className="max-h-[195px] space-y-1.5 overflow-y-auto pr-0.5">
-            {scheduleItems.map((exam) => {
-              const isActive = exam.schedule_id === activeScheduleId;
-              return (
-                <button
-                  key={exam.schedule_id}
-                  type="button"
-                  onClick={() => handleSelectScheduleExam(exam)}
-                  className={`w-full rounded-md border p-2 text-left transition ${
-                    isActive ? "border-sky-500 bg-sky-500/10" : "border-slate-800 bg-slate-950 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums">
-                    <span>
-                      {exam.scheduled_time} · {exam.modality} · {exam.patient_sex} {exam.patient_age}y
-                    </span>
-                    <span>{exam.accession_number}</span>
-                  </div>
-                  <div className="mt-0.5 truncate text-xs font-semibold text-white">{exam.exam_name}</div>
-                  <div className="mt-0.5 truncate text-[11px] text-slate-400">{exam.indication}</div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
+          <div className="flex items-center justify-between gap-2">
             <label htmlFor="template-select" className="shrink-0 text-[11px] text-slate-400">
-              Template
+              Base Template
             </label>
             <select
               id="template-select"
@@ -982,6 +992,23 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
               ))}
             </select>
           </div>
+
+          <div className="flex items-center justify-between pt-0.5 text-[10px] text-slate-500">
+            <button type="button" onClick={handleDownloadSampleCsv} className="inline-flex items-center gap-1 hover:text-slate-300">
+              <Download className="h-3 w-3" />
+              Sample CSV
+            </button>
+            <label className="inline-flex cursor-pointer items-center gap-1 text-sky-400 hover:underline">
+              <Upload className="h-3 w-3" />
+              Upload CSV
+              <input type="file" accept=".csv,text/csv" onChange={(e) => void handleCsvFileChange(e)} className="sr-only" />
+            </label>
+          </div>
+          {scheduleWarnings.length > 0 && (
+            <div className="rounded border border-amber-500/40 bg-amber-950/25 px-2 py-1 text-[11px] text-amber-200">
+              {scheduleWarnings[0]}
+            </div>
+          )}
         </section>
 
         {/* 4. Tabbed Tools (PACS & Priors | Macros & Mic | Transcript Log) */}
@@ -1381,6 +1408,51 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
+          </div>
+        </div>
+
+        {/* Sub-Templates & Macros Quick-Pick Bar (1-click OR auto-applied from dictation) */}
+        <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+              <Zap className="h-3.5 w-3.5 text-sky-400" />
+              <span>Sub-Templates &amp; Macros ({activeTemplate.modality})</span>
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                Auto-matches spoken phrases
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setToolTab("macros_hw");
+                setMacroFormOpen(true);
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:underline"
+            >
+              <Plus className="h-3 w-3" />
+              Custom
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {visibleMacros.map((macro) => {
+              const wasApplied = appliedMacroLabels.includes(macro.label);
+              return (
+                <button
+                  key={macro.macro_id}
+                  type="button"
+                  onClick={() => wsRef.current?.applyMacro(macro.macro_id)}
+                  title={`Click to insert or dictate "${macro.trigger_phrase}"`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                    wasApplied
+                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200"
+                      : "border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-500/60 hover:bg-sky-500/10 hover:text-sky-200"
+                  }`}
+                >
+                  {wasApplied ? <Check className="h-3 w-3 text-emerald-400" /> : <Zap className="h-2.5 w-2.5 text-sky-400" />}
+                  <span>{macro.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

@@ -252,6 +252,30 @@ class DictationSessionEngine:
                     return self.apply_macro(session_id, matched.macro_id)
                 return self._recompute_derived(state)
 
+        # 1b. Automatic sub-template / macro matching on natural free-speech dictation
+        # Matches when a short/focused dictation turn directly names a sub-template trigger
+        # (e.g., "hepatic steatosis", "simple renal cyst", "uncomplicated cholelithiasis")
+        # without requiring the radiologist to prefix the word "macro".
+        low_clean = re.sub(r"[.!?]+$", "", clean_text.lower()).strip()
+        word_count = len(low_clean.split())
+        if word_count <= 7 and not re.search(r"\d", low_clean):
+            auto_macros = self._store.list_voice_macros()
+            auto_matched = next(
+                (
+                    m
+                    for m in auto_macros
+                    if (tpl.modality in m.modalities or "CT_CAP" in m.modalities)
+                    and (
+                        low_clean == m.trigger_phrase.lower()
+                        or low_clean == m.label.lower()
+                        or m.trigger_phrase.lower() in low_clean
+                    )
+                ),
+                None,
+            )
+            if auto_matched is not None:
+                return self.apply_macro(session_id, auto_matched.macro_id)
+
         # 2. Route utterance into DeltaOp[] (Vertex AI IAM when AI ON, deterministic in standby)
         router_res = route_utterance_to_deltas(
             transcript=clean_text,

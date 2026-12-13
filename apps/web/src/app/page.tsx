@@ -1,116 +1,428 @@
-import Link from "next/link";
-import { Activity, ShieldCheck, Stethoscope, Sliders, Database, FileText, Cpu, ScrollText, HelpCircle } from "lucide-react";
+"use client";
 
-export default function HomePage() {
-  const cards = [
-    {
-      href: "/session/demo_session_01",
-      title: "Radiologist Dictation Workspace",
-      desc: "Split-pane TipTap CT CAP editor, <150ms local loopback caliper sidecar, verified longitudinal prior linking, and Non-SaMD QA badges.",
-      icon: Stethoscope,
-      badge: "Clinical Workspace",
-    },
-    {
-      href: "/dashboard",
-      title: "Admin Dashboard & AI Kill-Switch",
-      desc: "Fail-closed Global AI toggle, UTC auto-shutoff timer, live Gemini & STT V2 spend telemetry, and system health.",
-      icon: Activity,
-      badge: "Zero-Cost Guard",
-    },
-    {
-      href: "/datasets",
-      title: "Prior Dataset Uploader & De-ID",
-      desc: "Client-side DICOM PS3.15 pre-upload scrubbing, pixel banner redaction preview, Extraction Verification Inspector, and Demo Case Presets.",
-      icon: Database,
-      badge: "HIPAA Pre-Upload De-ID",
-    },
-    {
-      href: "/templates",
-      title: "CT CAP Templates & Macros",
-      desc: "10-section CT CAP structured report builder, deterministic placeholder tags, and normal-organ voice/hotkey macros.",
-      icon: FileText,
-      badge: "CT CAP Default",
-    },
-    {
-      href: "/modalities",
-      title: "Modality Registry & HUD Calibration",
-      desc: "Pluggable modality schemas (CT_CAP, MRI, Ultrasound) and interactive normalized (0.0-1.0) 2x2 PACS HUD Calibration Studio.",
-      icon: Cpu,
-      badge: "DPI-Aware 2x2",
-    },
-    {
-      href: "/users",
-      title: "Users, RBAC & Workstation Pairing",
-      desc: "Manage roles, radiologist rounding/citation preferences, 5-minute single-use pairing codes, and device revocation.",
-      icon: Sliders,
-      badge: "RBAC + Devices",
-    },
-    {
-      href: "/audit",
-      title: "Immutable Audit Log & QA Rules",
-      desc: "Append-only provenance trail and deterministic transcription QA thresholds (numeric tolerance, centroid laterality).",
-      icon: ScrollText,
-      badge: "Append-Only",
-    },
-    {
-      href: "/help",
-      title: "Help Guide & Suggestions",
-      desc: "Step-by-step guides for daily dictation, building templates & macros, uploading de-identified prior studies, and submitting product suggestions.",
-      icon: HelpCircle,
-      badge: "Guide + Feedback",
-    },
-  ];
+import React, { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  Download,
+  FileText,
+  Monitor,
+  Search,
+  Sparkles,
+  Stethoscope,
+  Upload,
+  Zap,
+} from "lucide-react";
+import { SAMPLE_SCHEDULE_CSV, parseExamScheduleCsv } from "@/lib/clinical/scheduleCsv";
+import { CLINICAL_TEMPLATES, DEFAULT_VOICE_MACROS } from "@/lib/clinical/templates";
+import type { ExamScheduleItem } from "@/lib/clinical/types";
+import { loadSavedWorklist, savePendingLaunch, saveWorklist } from "@/lib/clinical/worklistStore";
+import type { MonitorSelectionMode } from "@/lib/transport/loopbackWs";
+
+export default function RadiologistWorklistPage() {
+  const router = useRouter();
+
+  const [worklist, setWorklist] = useState<ExamScheduleItem[]>(() => loadSavedWorklist());
+  const [selectedId, setSelectedId] = useState<string>(() => loadSavedWorklist()[0]?.schedule_id ?? "");
+  const [modalityFilter, setModalityFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+
+  // Per-launch radiologist choices
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(CLINICAL_TEMPLATES[0].template_id);
+  const [preselectedMacroIds, setPreselectedMacroIds] = useState<string[]>([]);
+  const [monitorMode, setMonitorMode] = useState<MonitorSelectionMode>("both");
+  const [autoApplySubTemplates, setAutoApplySubTemplates] = useState<boolean>(true);
+
+  const selectedExam = useMemo(
+    () => worklist.find((e) => e.schedule_id === selectedId) ?? worklist[0] ?? null,
+    [worklist, selectedId]
+  );
+
+  // Automatically sync the Base Template whenever the radiologist picks an exam
+  useEffect(() => {
+    if (!selectedExam) return;
+    const valid = CLINICAL_TEMPLATES.some((t) => t.template_id === selectedExam.template_id);
+    setSelectedTemplateId(valid ? selectedExam.template_id : CLINICAL_TEMPLATES[0].template_id);
+    setPreselectedMacroIds([]);
+  }, [selectedExam]);
+
+  const activeTemplate = useMemo(
+    () => CLINICAL_TEMPLATES.find((t) => t.template_id === selectedTemplateId) ?? CLINICAL_TEMPLATES[0],
+    [selectedTemplateId]
+  );
+
+  const matchingSubTemplates = useMemo(
+    () =>
+      DEFAULT_VOICE_MACROS.filter(
+        (m) =>
+          m.modalities.includes(activeTemplate.modality) ||
+          (activeTemplate.modality === "CT_CAP" && m.modalities.includes("CT"))
+      ),
+    [activeTemplate.modality]
+  );
+
+  const filteredWorklist = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return worklist.filter((item) => {
+      if (modalityFilter !== "ALL" && item.modality !== modalityFilter) return false;
+      if (!q) return true;
+      return (
+        item.exam_name.toLowerCase().includes(q) ||
+        item.accession_number.toLowerCase().includes(q) ||
+        item.indication.toLowerCase().includes(q) ||
+        item.patient_label.toLowerCase().includes(q)
+      );
+    });
+  }, [worklist, modalityFilter, searchQuery]);
+
+  const modalityCounts = useMemo(() => {
+    const counts: Record<string, number> = { ALL: worklist.length };
+    for (const item of worklist) {
+      counts[item.modality] = (counts[item.modality] || 0) + 1;
+    }
+    return counts;
+  }, [worklist]);
+
+  const handleUploadCsv = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const { items, warnings: w } = parseExamScheduleCsv(await file.text());
+    setWarnings(w);
+    if (items.length > 0) {
+      setWorklist(items);
+      saveWorklist(items);
+      setSelectedId(items[0].schedule_id);
+      setModalityFilter("ALL");
+    }
+    e.target.value = "";
+  };
+
+  const handleDownloadSample = () => {
+    const blob = new Blob([SAMPLE_SCHEDULE_CSV], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "radscribe_exam_worklist_sample.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const toggleMacro = (macroId: string) => {
+    setPreselectedMacroIds((prev) =>
+      prev.includes(macroId) ? prev.filter((id) => id !== macroId) : [...prev, macroId]
+    );
+  };
+
+  const handleLaunchDictation = (examToLaunch?: ExamScheduleItem) => {
+    const target = examToLaunch ?? selectedExam;
+    if (!target) return;
+    const tplId = examToLaunch ? examToLaunch.template_id : selectedTemplateId;
+    const safeSessionId = target.accession_number.replace(/[^a-zA-Z0-9_-]/g, "_");
+    savePendingLaunch({
+      sessionId: safeSessionId,
+      exam: { ...target, template_id: tplId },
+      templateId: tplId,
+      preselectedMacroIds: examToLaunch ? [] : preselectedMacroIds,
+      monitorMode,
+      autoApplySubTemplates,
+      createdAtMs: Date.now(),
+    });
+    router.push(`/session/${safeSessionId}`);
+  };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 p-6">
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Strictly Non-SaMD Passive Scribe &amp; Administrative Indexer
-            </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-white">
-              RadScribe Platform
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-slate-400">
-              Unified Next.js clinical documentation and admin control console. Local 2×2 PACS
-              marking capture runs over loopback WebSocket (&lt;150ms) at $0.00 cloud AI cost in
-              Standby Mode.
-            </p>
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 lg:px-6">
+      {/* Clean Radiologist Worklist Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-5">
+        <div>
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-400">
+            <Stethoscope className="h-3.5 w-3.5" />
+            Radiologist Reading Room
           </div>
-          <Link
-            href="/session/demo_session_01"
-            className="rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500"
-          >
-            Launch CT CAP Case 01 →
-          </Link>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">Exam Worklist</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Select a scheduled study to launch dictation with its auto-matched base template and sub-templates.
+          </p>
         </div>
-      </section>
 
-      <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {cards.map((c) => {
-          const Icon = c.icon;
-          return (
-            <Link
-              key={c.href}
-              href={c.href}
-              className="group rounded-xl border border-slate-800 bg-slate-900/50 p-5 transition hover:border-sky-500/50 hover:bg-slate-900"
-            >
-              <div className="flex items-center justify-between">
-                <Icon className="h-5 w-5 text-sky-400" />
-                <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300">
-                  {c.badge}
-                </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadSample}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:bg-slate-800"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Sample CSV
+          </button>
+          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-600/15 px-3.5 text-xs font-semibold text-sky-300 hover:bg-sky-600/25">
+            <Upload className="h-3.5 w-3.5" />
+            Upload Worklist CSV
+            <input type="file" accept=".csv,text/csv" onChange={(e) => void handleUploadCsv(e)} className="sr-only" />
+          </label>
+        </div>
+      </div>
+
+      {warnings.length > 0 && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-950/25 px-4 py-2.5 text-xs text-amber-200">
+          {warnings[0]}
+        </div>
+      )}
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {["ALL", "CT_CAP", "CT", "MRI", "XR"].map((mod) => {
+            const count = modalityCounts[mod] ?? 0;
+            if (mod !== "ALL" && count === 0) return null;
+            const active = modalityFilter === mod;
+            return (
+              <button
+                key={mod}
+                type="button"
+                onClick={() => setModalityFilter(mod)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? "bg-sky-600 text-white"
+                    : "border border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                }`}
+              >
+                {mod === "ALL" ? "All Studies" : mod} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter accession, exam, indication..."
+            className="h-9 w-full rounded-lg border border-slate-800 bg-slate-900 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Main 2-Column Reading Room Layout */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* LEFT (7 cols): Clean Scannable Worklist */}
+        <section className="space-y-2.5 lg:col-span-7">
+          {filteredWorklist.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-800 p-10 text-center text-sm text-slate-500">
+              No scheduled exams match your filter. Upload a CSV worklist or clear the search box.
+            </div>
+          ) : (
+            filteredWorklist.map((exam) => {
+              const isSelected = selectedExam?.schedule_id === exam.schedule_id;
+              const matchedTpl =
+                CLINICAL_TEMPLATES.find((t) => t.template_id === exam.template_id) ?? CLINICAL_TEMPLATES[0];
+              return (
+                <div
+                  key={exam.schedule_id}
+                  onClick={() => setSelectedId(exam.schedule_id)}
+                  onDoubleClick={() => handleLaunchDictation(exam)}
+                  className={`group cursor-pointer rounded-xl border p-4 transition ${
+                    isSelected
+                      ? "border-sky-500 bg-sky-500/10 shadow-lg shadow-sky-950/30"
+                      : "border-slate-800 bg-slate-900/50 hover:border-slate-700 hover:bg-slate-900"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-300">
+                        {exam.modality}
+                      </span>
+                      <span className="font-mono text-xs text-slate-400 tabular-nums">{exam.scheduled_time}</span>
+                      <span className="text-slate-700">·</span>
+                      <span className="font-mono text-xs font-medium text-slate-300">{exam.accession_number}</span>
+                      <span className="text-slate-700">·</span>
+                      <span className="text-xs text-slate-300">
+                        {exam.patient_sex} · {exam.patient_age}y
+                      </span>
+                    </div>
+                    {exam.prior_date && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                        <Calendar className="h-3 w-3" />
+                        Prior {exam.prior_date}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-2 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <h2 className="text-base font-semibold text-white">{exam.exam_name}</h2>
+                      <p className="mt-0.5 text-xs text-slate-400">{exam.indication}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleLaunchDictation(exam);
+                      }}
+                      className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 opacity-90 transition hover:border-sky-500 hover:bg-sky-600 hover:text-white group-hover:opacity-100"
+                    >
+                      Open →
+                    </button>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-2.5 text-[11px] text-slate-400">
+                    <FileText className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Base Template:</span>
+                    <span className="font-medium text-slate-200">{matchedTpl.name}</span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </section>
+
+        {/* RIGHT (5 cols): Selected Study Launch & Sub-Template Selector */}
+        <aside className="sticky top-20 rounded-xl border border-slate-800 bg-slate-900/70 p-5 lg:col-span-5">
+          {!selectedExam ? (
+            <div className="py-12 text-center text-sm text-slate-500">
+              Select an exam from the worklist to configure its base template and sub-templates.
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Selected Exam Summary */}
+              <div className="border-b border-slate-800 pb-4">
+                <div className="flex items-center justify-between font-mono text-xs text-sky-400">
+                  <span>{selectedExam.accession_number}</span>
+                  <span>
+                    {selectedExam.modality} · {selectedExam.patient_sex} {selectedExam.patient_age}y
+                  </span>
+                </div>
+                <h2 className="mt-1 text-lg font-bold text-white">{selectedExam.exam_name}</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">{selectedExam.indication}</p>
+                {selectedExam.prior_summary && (
+                  <div className="mt-2.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+                    <span className="font-semibold text-emerald-400">Prior ({selectedExam.prior_date}):</span>{" "}
+                    {selectedExam.prior_summary}
+                  </div>
+                )}
               </div>
-              <h2 className="mt-3 text-base font-semibold text-white group-hover:text-sky-300">
-                {c.title}
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{c.desc}</p>
-            </Link>
-          );
-        })}
-      </section>
+
+              {/* 1. Base Template Selector (Auto-Matched to Scheduled Exam) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="launch-base-template" className="text-xs font-semibold text-white">
+                    Base Template
+                  </label>
+                  <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    Auto-matched to exam
+                  </span>
+                </div>
+                <select
+                  id="launch-base-template"
+                  value={selectedTemplateId}
+                  onChange={(e) => setSelectedTemplateId(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs font-medium text-white focus:border-sky-500 focus:outline-none"
+                >
+                  {CLINICAL_TEMPLATES.map((t) => (
+                    <option key={t.template_id} value={t.template_id}>
+                      {t.name} ({t.modality})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500">
+                  {activeTemplate.fields.length - 1} anatomical sections + structured Impression.
+                </p>
+              </div>
+
+              {/* 2. Sub-Templates & Macros (1-click Pre-select or Auto-Trigger during Dictation) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-white">Sub-Templates &amp; Macros</h3>
+                    <p className="text-[11px] text-slate-400">
+                      Click to pre-apply, or speak naturally to auto-select during dictation.
+                    </p>
+                  </div>
+                  <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={autoApplySubTemplates}
+                      onChange={(e) => setAutoApplySubTemplates(e.target.checked)}
+                      className="accent-sky-500"
+                    />
+                    <Sparkles className="h-3 w-3 text-sky-400" />
+                    Auto-detect
+                  </label>
+                </div>
+
+                <div className="grid max-h-48 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
+                  {matchingSubTemplates.map((macro) => {
+                    const checked = preselectedMacroIds.includes(macro.macro_id);
+                    return (
+                      <button
+                        key={macro.macro_id}
+                        type="button"
+                        onClick={() => toggleMacro(macro.macro_id)}
+                        className={`flex items-start justify-between gap-2 rounded-lg border p-2.5 text-left transition ${
+                          checked
+                            ? "border-sky-500 bg-sky-500/15 text-white"
+                            : "border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold">{macro.label}</div>
+                          <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-slate-400">
+                            <Zap className="h-2.5 w-2.5 text-sky-400" />
+                            &quot;{macro.trigger_phrase}&quot;
+                          </div>
+                        </div>
+                        {checked && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Diagnostic Display Capture Mode */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <Monitor className="h-3.5 w-3.5 text-sky-400" />
+                  Diagnostic Display Capture
+                </div>
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1 text-xs">
+                  {(
+                    [
+                      { id: "monitor_1", label: "Monitor 1" },
+                      { id: "monitor_2", label: "Monitor 2" },
+                      { id: "both", label: "Both Monitors" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setMonitorMode(opt.id)}
+                      className={`rounded-md py-1.5 font-semibold transition ${
+                        monitorMode === opt.id ? "bg-sky-600 text-white" : "text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Primary Launch CTA */}
+              <button
+                type="button"
+                onClick={() => handleLaunchDictation()}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-sky-600 text-sm font-semibold text-white transition hover:bg-sky-500"
+              >
+                <span>Start Dictation</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

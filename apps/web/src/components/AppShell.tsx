@@ -139,17 +139,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const aiOn = Boolean(flagsEnv?.effective_enabled && countdown > 0);
   const cdsOn = Boolean(flagsEnv?.flags.cds_assist_enabled);
-  const navItems = [
-    { href: "/session/demo_session_01", label: "Dictation", icon: Stethoscope },
+
+  const adminRoutes = [
+    { href: "/dashboard", label: "Overview & AI", icon: Activity },
+    { href: "/datasets", label: "Prior Datasets", icon: Database },
+    { href: "/templates", label: "Base Templates", icon: FileText },
     { href: "/profiler", label: "Style Profiler", icon: Sparkles },
     { href: "/interop", label: "HL7 / FHIR", icon: FileCode2 },
-    { href: "/dashboard", label: "Dashboard", icon: Activity },
-    { href: "/datasets", label: "Datasets", icon: Database },
-    { href: "/templates", label: "Templates", icon: FileText },
     { href: "/modalities", label: "Modalities & HUD", icon: Cpu },
     { href: "/users", label: "Users & Pairing", icon: Sliders },
     { href: "/audit", label: "Audit & QA", icon: ScrollText },
-    { href: "/help", label: "Help", icon: HelpCircle },
+  ];
+
+  const isAdminSection = adminRoutes.some(
+    (r) => pathname === r.href || pathname.startsWith(r.href + "/")
+  );
+
+  const primaryNav = [
+    { href: "/", label: "Worklist", icon: FileText, active: pathname === "/" },
+    {
+      href: "/session/demo_session_01",
+      label: "Dictation",
+      icon: Stethoscope,
+      active: pathname.startsWith("/session"),
+    },
+    {
+      href: "/dashboard",
+      label: "Admin",
+      icon: Sliders,
+      active: isAdminSection,
+    },
+    {
+      href: "/help",
+      label: "Help",
+      icon: HelpCircle,
+      active: pathname === "/help" || pathname.startsWith("/help/"),
+    },
   ];
 
   return (
@@ -157,7 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen flex-col">
         <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-6">
               <Link href="/" className="flex items-center gap-2 font-bold tracking-tight text-white">
                 <span className="flex h-7 w-7 items-center justify-center rounded-md bg-sky-600 text-xs font-black">
                   RS
@@ -167,17 +192,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Non-SaMD
                 </span>
               </Link>
-              <nav className="flex flex-wrap items-center gap-1">
-                {navItems.map((item) => {
+              <nav className="flex items-center gap-1" aria-label="Primary navigation">
+                {primaryNav.map((item) => {
                   const Icon = item.icon;
-                  const active = pathname === item.href || pathname.startsWith(item.href + "/");
                   return (
                     <Link
-                      key={item.href}
+                      key={item.label}
                       href={item.href}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                        active
-                          ? "bg-sky-600/20 text-sky-300 border border-sky-500/40"
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                        item.active
+                          ? "border border-sky-500/40 bg-sky-600/20 text-sky-300"
                           : "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
                       }`}
                     >
@@ -189,10 +213,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </nav>
             </div>
 
-            {/* Persistent Global AI Kill-Switch Bar */}
-            <div className="flex items-center gap-3">
+            {/* Compact Runtime Status & Controls */}
+            <div className="flex items-center gap-2.5">
               <div
-                className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                   aiOn
                     ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
                     : "border-slate-700 bg-slate-900 text-slate-300"
@@ -201,18 +225,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {aiOn ? (
                   <>
                     <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>AI Assist: ON — expires in {formatCountdown(countdown)}</span>
+                    <span>AI: ON ({formatCountdown(countdown)})</span>
                   </>
                 ) : (
                   <>
                     <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
-                    <span>AI Assist: OFF (Standby — $0.00 Cloud AI)</span>
+                    <span>Standby ($0.00 AI)</span>
                   </>
                 )}
               </div>
 
-              {spend && (
-                <span className="hidden rounded bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-400 xl:inline">
+              {isAdminSection && spend && (
+                <span className="hidden rounded bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-400 lg:inline">
                   Spend: ${spend.estimated_total_usd.toFixed(4)}
                 </span>
               )}
@@ -229,7 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 } disabled:opacity-50`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {cdsOn ? "CDS Assist: ON" : "CDS Assist: OFF"}
+                {cdsOn ? "CDS: ON" : "CDS: OFF"}
               </button>
 
               <button
@@ -243,10 +267,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 } disabled:opacity-50`}
               >
                 <Power className="h-3.5 w-3.5" />
-                {aiOn ? "Kill AI Now" : "Enable Live AI"}
+                {aiOn ? "Kill AI" : "Enable AI"}
               </button>
             </div>
           </div>
+
+          {/* Dedicated Admin Sub-Navigation Bar (only visible inside Admin section) */}
+          {isAdminSection && (
+            <div className="border-t border-slate-800/80 bg-slate-900/90">
+              <div className="mx-auto flex max-w-[1600px] items-center gap-1 overflow-x-auto px-4 py-1.5">
+                <span className="mr-2 shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Admin Console
+                </span>
+                {adminRoutes.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition ${
+                        active
+                          ? "bg-slate-800 text-sky-300"
+                          : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </header>
 
         <main className="flex-1">{children}</main>

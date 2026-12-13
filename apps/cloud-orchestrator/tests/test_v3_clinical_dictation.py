@@ -59,10 +59,17 @@ def test_ws_dictation_fast_commands_undo_macros_and_parity() -> None:
         assert "14.2 mm" in s_cmp["fields"]["lungs_airways"]["text"]
         assert "increased" in s_cmp["fields"]["lungs_airways"]["text"].lower()
 
-        # 3. Fast command: "macro steatosis"
+        # 3. Fast command: "macro steatosis" AND natural auto-match "simple renal cyst"
         ws.send_json({"type": "utterance_text", "text": "macro steatosis", "source": "text_input"})
         s_macro = ws.receive_json()
         assert "steatosis" in s_macro["fields"]["liver_biliary"]["text"].lower()
+
+        ws.send_json({"type": "utterance_text", "text": "simple renal cyst", "source": "text_input"})
+        s_auto = ws.receive_json()
+        assert "bosniak i" in s_auto["fields"]["kidneys_ureters"]["text"].lower()
+        # Undo auto-matched renal cyst so subsequent undo tests steatosis
+        ws.send_json({"type": "utterance_text", "text": "scratch that", "source": "text_input"})
+        _ = ws.receive_json()
 
         # 4. Fast command: "scratch that" undoes the macro
         ws.send_json({"type": "utterance_text", "text": "scratch that", "source": "text_input"})
