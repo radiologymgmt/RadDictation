@@ -1,0 +1,203 @@
+export type Laterality = "left" | "right" | "bilateral" | "midline" | "unspecified";
+
+export interface ClinicalFieldDef {
+  field_id: string;
+  label: string;
+  default_normal: string;
+  anatomy_side: Laterality;
+}
+
+export interface ClinicalTemplate {
+  template_id: string;
+  name: string;
+  modality: string;
+  loinc_code: string;
+  indication_default: string;
+  technique_default: string;
+  fields: ClinicalFieldDef[];
+}
+
+export interface DeltaMeasurement {
+  value: number;
+  unit: "mm" | "cm" | "HU" | "%";
+  dimension_label?: string | null;
+}
+
+export interface DeltaOp {
+  op_id: string;
+  action: "upsert" | "append" | "replace" | "clear";
+  field_id: string;
+  value: string;
+  laterality: Laterality;
+  measurements: DeltaMeasurement[];
+  is_negated: boolean;
+  target_op_id?: string | null;
+  acr_critical_cue?: string | null;
+}
+
+export interface FieldState {
+  field_id: string;
+  text: string;
+  is_abnormal: boolean;
+  is_modified: boolean;
+  laterality: Laterality;
+  measurements: DeltaMeasurement[];
+  source_utterance_ids: string[];
+}
+
+export interface TranscriptUtterance {
+  utterance_id: string;
+  text: string;
+  timestamp_ms: number;
+  source: "mic_pcm" | "text_input" | "sample_case" | "voice_macro" | "prior_compare" | "guideline_insert";
+  is_fast_command: boolean;
+  command_action?: string | null;
+  total_ms: number;
+}
+
+export interface TrackedPriorLesion {
+  lesion_id: string;
+  label: string;
+  field_id: string;
+  size_mm: number;
+  laterality: Laterality;
+  prior_marking_id?: string | null;
+}
+
+export interface PriorStudySummary {
+  study_date: string;
+  modality: string;
+  summary: string;
+  tracked_lesions: TrackedPriorLesion[];
+}
+
+export interface PatientContext {
+  accession_number: string;
+  patient_sex: "M" | "F" | "U";
+  patient_age: number;
+  comparison_enabled: boolean;
+  indication_override?: string | null;
+  prior_study?: PriorStudySummary | null;
+}
+
+export interface ExamScheduleItem {
+  schedule_id: string;
+  scheduled_time: string;
+  accession_number: string;
+  patient_label: string;
+  patient_sex: "M" | "F" | "U";
+  patient_age: number;
+  modality: string;
+  exam_name: string;
+  template_id: string;
+  indication: string;
+  prior_date?: string | null;
+  prior_summary?: string | null;
+}
+
+export interface ClinicalVoiceMacro {
+  macro_id: string;
+  trigger_phrase: string;
+  label: string;
+  field_id: string;
+  text: string;
+  laterality: Laterality;
+  is_abnormal: boolean;
+  modalities: string[];
+}
+
+export interface FewShotStyleExample {
+  narrative: string;
+  field_id: string;
+  formatted_value: string;
+}
+
+export interface StyleProfile {
+  profile_id: string;
+  radiologist_name: string;
+  modality: "ALL" | "XR" | "CT" | "MRI" | "CT_CAP";
+  unit_rule: "mm_under_10_cm_over" | "always_mm" | "always_cm";
+  impression_format: "numbered" | "bulleted" | "prose";
+  section_header_case: "UPPER" | "Title";
+  phrasing_rules: string[];
+  few_shot_examples: FewShotStyleExample[];
+}
+
+export interface SafetyFlag {
+  flag_id: string;
+  code: "LATERALITY_CONFLICT" | "MEASUREMENT_UNGROUNDED" | "ACR_CRITICAL_FINDING" | "PLAUSIBILITY_WARNING";
+  severity: "warning" | "critical";
+  field_id: string;
+  message: string;
+  spoken_laterality?: Laterality | null;
+  target_laterality?: Laterality | null;
+  decision_probability?: number | null;
+  resolved: boolean;
+  resolution_action?: string | null;
+}
+
+export interface GuidelineRecommendation {
+  guideline_id: string;
+  guideline_name: string;
+  citation_source: string;
+  trigger_field_id: string;
+  trigger_finding: string;
+  recommendation_text: string;
+  applied: boolean;
+}
+
+export interface ParityIssue {
+  issue_id: string;
+  code: "FINDING_MISSING_FROM_IMPRESSION" | "SEX_ANATOMY_MISMATCH" | "CONTRAST_METADATA_INCOMPLETE";
+  severity: "warning" | "critical";
+  field_id?: string | null;
+  message: string;
+}
+
+export interface CriticalCommunicationLog {
+  log_id: string;
+  communicated_to: string;
+  method: "Phone" | "Secure Chat" | "In Person";
+  timestamp_iso: string;
+  finding_summary: string;
+}
+
+export interface LatencyMetrics {
+  vad_ms: number;
+  stage1_asr_ms: number;
+  stage2_router_ms: number;
+  decisions_ms: number;
+  safety_render_ms: number;
+  total_e2e_ms: number;
+  prompt_tokens: number;
+  output_tokens: number;
+  cached_tokens: number;
+  model_used: string;
+}
+
+export interface DeIdRedactionResult {
+  provider: string;
+  original_count: number;
+  redacted_entities: Array<{ info_type: string; count: number }>;
+  previews: Array<{ doc_index: number; scrubbed_text: string }>;
+}
+
+export interface SessionSyncPayload {
+  type: "state_sync";
+  sessionId: string;
+  templateId: string;
+  patientContext: PatientContext;
+  styleProfile: StyleProfile;
+  fields: Record<string, FieldState>;
+  utterances: TranscriptUtterance[];
+  safetyFlags: SafetyFlag[];
+  guidelines: GuidelineRecommendation[];
+  macros: ClinicalVoiceMacro[];
+  parityIssues: ParityIssue[];
+  criticalComms: CriticalCommunicationLog[];
+  draftedImpression: string | null;
+  canUndo: boolean;
+  lastMetrics: LatencyMetrics | null;
+  activeMonitors: string[];
+  cdsAssistEnabled: boolean;
+}

@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "utterance_id": {
+      "title": "Utterance Id",
+      "type": "string"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "timestamp_ms": {
+      "title": "Timestamp Ms",
+      "type": "integer"
+    },
+    "source": {
+      "default": "text_input",
+      "enum": [
+        "mic_pcm",
+        "text_input",
+        "sample_case",
+        "voice_macro",
+        "prior_compare",
+        "guideline_insert"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "is_fast_command": {
+      "default": false,
+      "title": "Is Fast Command",
+      "type": "boolean"
+    },
+    "command_action": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Command Action"
+    },
+    "total_ms": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "title": "Total Ms",
+      "type": "number"
+    }
+  },
+  "required": [
+    "text",
+    "timestamp_ms"
+  ],
+  "title": "TranscriptUtterance",
+  "type": "object"
+}

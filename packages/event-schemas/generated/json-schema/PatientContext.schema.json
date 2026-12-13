@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "Laterality": {
+      "enum": [
+        "left",
+        "right",
+        "bilateral",
+        "midline",
+        "unspecified"
+      ],
+      "title": "Laterality",
+      "type": "string"
+    },
+    "PriorStudySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "study_date": {
+          "title": "Study Date",
+          "type": "string"
+        },
+        "modality": {
+          "title": "Modality",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "tracked_lesions": {
+          "items": {
+            "$ref": "#/$defs/TrackedPriorLesion"
+          },
+          "title": "Tracked Lesions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "study_date",
+        "modality",
+        "summary"
+      ],
+      "title": "PriorStudySummary",
+      "type": "object"
+    },
+    "TrackedPriorLesion": {
+      "additionalProperties": false,
+      "properties": {
+        "lesion_id": {
+          "title": "Lesion Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "field_id": {
+          "title": "Field Id",
+          "type": "string"
+        },
+        "size_mm": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Size Mm",
+          "type": "number"
+        },
+        "laterality": {
+          "$ref": "#/$defs/Laterality",
+          "default": "unspecified"
+        },
+        "prior_marking_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prior Marking Id"
+        }
+      },
+      "required": [
+        "lesion_id",
+        "label",
+        "field_id"
+      ],
+      "title": "TrackedPriorLesion",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "accession_number": {
+      "default": "RAD-2026-10482",
+      "title": "Accession Number",
+      "type": "string"
+    },
+    "patient_sex": {
+      "default": "F",
+      "enum": [
+        "M",
+        "F",
+        "U"
+      ],
+      "title": "Patient Sex",
+      "type": "string"
+    },
+    "patient_age": {
+      "default": 58,
+      "maximum": 120,
+      "minimum": 0,
+      "title": "Patient Age",
+      "type": "integer"
+    },
+    "comparison_enabled": {
+      "default": true,
+      "title": "Comparison Enabled",
+      "type": "boolean"
+    },
+    "indication_override": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Indication Override"
+    },
+    "prior_study": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PriorStudySummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "title": "PatientContext",
+  "type": "object"
+}

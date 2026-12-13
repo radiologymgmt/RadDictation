@@ -1,0 +1,98 @@
+{
+  "$defs": {
+    "DeltaMeasurement": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "mm",
+            "cm",
+            "HU",
+            "%"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "dimension_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimension Label"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "DeltaMeasurement",
+      "type": "object"
+    },
+    "Laterality": {
+      "enum": [
+        "left",
+        "right",
+        "bilateral",
+        "midline",
+        "unspecified"
+      ],
+      "title": "Laterality",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Structured state for a single template section with utterance provenance.",
+  "properties": {
+    "field_id": {
+      "title": "Field Id",
+      "type": "string"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "is_abnormal": {
+      "default": false,
+      "title": "Is Abnormal",
+      "type": "boolean"
+    },
+    "is_modified": {
+      "default": false,
+      "title": "Is Modified",
+      "type": "boolean"
+    },
+    "laterality": {
+      "$ref": "#/$defs/Laterality",
+      "default": "unspecified"
+    },
+    "measurements": {
+      "items": {
+        "$ref": "#/$defs/DeltaMeasurement"
+      },
+      "title": "Measurements",
+      "type": "array"
+    },
+    "source_utterance_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Source Utterance Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "field_id",
+    "text"
+  ],
+  "title": "FieldState",
+  "type": "object"
+}

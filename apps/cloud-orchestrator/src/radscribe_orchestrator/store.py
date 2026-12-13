@@ -10,6 +10,7 @@ from typing import Any, Optional, Protocol
 from radscribe_schemas import (
     AuditLogEntry,
     CalibrationProfile,
+    ClinicalVoiceMacro,
     DemoCasePreset,
     MarkingEvent,
     ModalityConfig,
@@ -21,6 +22,8 @@ from radscribe_schemas import (
     ReportTemplate,
     RuntimeFlags,
     Session,
+    SessionDictationState,
+    StyleProfile,
     SuggestionRecord,
     UsageTelemetryEvent,
     UserProfile,
@@ -88,6 +91,18 @@ class StateStore(Protocol):
     def create_suggestion(self, suggestion: SuggestionRecord) -> SuggestionRecord: ...
     def list_suggestions(self, limit: int = 100) -> list[SuggestionRecord]: ...
 
+    def get_dictation_state(self, session_id: str) -> Optional[SessionDictationState]: ...
+    def upsert_dictation_state(self, state: SessionDictationState) -> SessionDictationState: ...
+    def push_dictation_undo(self, session_id: str, snapshot: dict[str, Any], max_depth: int = 40) -> int: ...
+    def pop_dictation_undo(self, session_id: str) -> tuple[Optional[dict[str, Any]], int]: ...
+    def clear_dictation_undo(self, session_id: str) -> None: ...
+
+    def list_voice_macros(self) -> list[ClinicalVoiceMacro]: ...
+    def upsert_voice_macro(self, macro: ClinicalVoiceMacro) -> ClinicalVoiceMacro: ...
+
+    def list_style_profiles(self) -> list[StyleProfile]: ...
+    def upsert_style_profile(self, profile: StyleProfile) -> StyleProfile: ...
+
 
 class InMemoryStateStore:
     """Seeded in-memory repository for unit tests and zero-dependency local dev."""
@@ -125,6 +140,12 @@ class InMemoryStateStore:
         self._audit_logs: list[AuditLogEntry] = []
         self._usage: list[UsageTelemetryEvent] = []
         self._suggestions: list[SuggestionRecord] = []
+        self._dictation_states: dict[str, SessionDictationState] = {}
+        self._dictation_undo: dict[str, list[dict[str, Any]]] = {}
+        from .clinical.templates import DEFAULT_STYLE_PROFILE, DEFAULT_VOICE_MACROS
+
+        self._voice_macros: dict[str, ClinicalVoiceMacro] = {m.macro_id: m for m in DEFAULT_VOICE_MACROS}
+        self._style_profiles: dict[str, StyleProfile] = {DEFAULT_STYLE_PROFILE.profile_id: DEFAULT_STYLE_PROFILE}
 
         if load_seeds and SEEDS_DIR.exists():
             self._load_seeds()
@@ -303,6 +324,44 @@ class InMemoryStateStore:
     def list_suggestions(self, limit: int = 100) -> list[SuggestionRecord]:
         return list(reversed(self._suggestions[-limit:]))
 
+    def get_dictation_state(self, session_id: str) -> Optional[SessionDictationState]:
+        return self._dictation_states.get(session_id)
+
+    def upsert_dictation_state(self, state: SessionDictationState) -> SessionDictationState:
+        self._dictation_states[state.session_id] = state
+        return state
+
+    def push_dictation_undo(self, session_id: str, snapshot: dict[str, Any], max_depth: int = 40) -> int:
+        stack = self._dictation_undo.setdefault(session_id, [])
+        stack.append(snapshot)
+        if len(stack) > max_depth:
+            del stack[:-max_depth]
+        return len(stack)
+
+    def pop_dictation_undo(self, session_id: str) -> tuple[Optional[dict[str, Any]], int]:
+        stack = self._dictation_undo.get(session_id, [])
+        if not stack:
+            return None, 0
+        snap = stack.pop()
+        return snap, len(stack)
+
+    def clear_dictation_undo(self, session_id: str) -> None:
+        self._dictation_undo[session_id] = []
+
+    def list_voice_macros(self) -> list[ClinicalVoiceMacro]:
+        return list(self._voice_macros.values())
+
+    def upsert_voice_macro(self, macro: ClinicalVoiceMacro) -> ClinicalVoiceMacro:
+        self._voice_macros[macro.macro_id] = macro
+        return macro
+
+    def list_style_profiles(self) -> list[StyleProfile]:
+        return list(self._style_profiles.values())
+
+    def upsert_style_profile(self, profile: StyleProfile) -> StyleProfile:
+        self._style_profiles[profile.profile_id] = profile
+        return profile
+
 
 class GoogleFirestoreStateStore(InMemoryStateStore):
     """Firestore-backed store for GCP Cloud Run and Firestore Emulator.
@@ -459,3 +518,89 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
             .stream()
         )
         return [SuggestionRecord.model_validate(d.to_dict()) for d in docs]
+
+    def get_dictation_state(self, session_id: str) -> Optional[SessionDictationState]:
+        snap = (
+            self._db.collection("sessions")
+            .document(session_id)
+            .collection("dictation_state")
+            .document("current")
+            .get()
+        )
+        if snap.exists:
+            return SessionDictationState.model_validate(snap.to_dict())
+        return super().get_dictation_state(session_id)
+
+    def upsert_dictation_state(self, state: SessionDictationState) -> SessionDictationState:
+        super().upsert_dictation_state(state)
+        (
+            self._db.collection("sessions")
+            .document(state.session_id)
+            .collection("dictation_state")
+            .document("current")
+            .set(state.model_dump(mode="json"))
+        )
+        return state
+
+    def push_dictation_undo(self, session_id: str, snapshot: dict[str, Any], max_depth: int = 40) -> int:
+        doc_ref = (
+            self._db.collection("sessions")
+            .document(session_id)
+            .collection("dictation_state")
+            .document("undo_stack")
+        )
+        snap = doc_ref.get()
+        stack: list[dict[str, Any]] = list(snap.to_dict().get("items", [])) if snap.exists else []
+        stack.append(snapshot)
+        if len(stack) > max_depth:
+            stack = stack[-max_depth:]
+        doc_ref.set({"items": stack})
+        return len(stack)
+
+    def pop_dictation_undo(self, session_id: str) -> tuple[Optional[dict[str, Any]], int]:
+        doc_ref = (
+            self._db.collection("sessions")
+            .document(session_id)
+            .collection("dictation_state")
+            .document("undo_stack")
+        )
+        snap = doc_ref.get()
+        stack: list[dict[str, Any]] = list(snap.to_dict().get("items", [])) if snap.exists else []
+        if not stack:
+            return None, 0
+        popped = stack.pop()
+        doc_ref.set({"items": stack})
+        return popped, len(stack)
+
+    def clear_dictation_undo(self, session_id: str) -> None:
+        super().clear_dictation_undo(session_id)
+        (
+            self._db.collection("sessions")
+            .document(session_id)
+            .collection("dictation_state")
+            .document("undo_stack")
+            .set({"items": []})
+        )
+
+    def list_voice_macros(self) -> list[ClinicalVoiceMacro]:
+        docs = [ClinicalVoiceMacro.model_validate(d.to_dict()) for d in self._db.collection("voice_macros").limit(100).stream()]
+        if docs:
+            merged = {m.macro_id: m for m in super().list_voice_macros()}
+            for m in docs:
+                merged[m.macro_id] = m
+            return list(merged.values())
+        return super().list_voice_macros()
+
+    def upsert_voice_macro(self, macro: ClinicalVoiceMacro) -> ClinicalVoiceMacro:
+        super().upsert_voice_macro(macro)
+        self._db.collection("voice_macros").document(macro.macro_id).set(macro.model_dump(mode="json"))
+        return macro
+
+    def list_style_profiles(self) -> list[StyleProfile]:
+        docs = [StyleProfile.model_validate(d.to_dict()) for d in self._db.collection("style_profiles").limit(50).stream()]
+        return docs or super().list_style_profiles()
+
+    def upsert_style_profile(self, profile: StyleProfile) -> StyleProfile:
+        super().upsert_style_profile(profile)
+        self._db.collection("style_profiles").document(profile.profile_id).set(profile.model_dump(mode="json"))
+        return profile

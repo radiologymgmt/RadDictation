@@ -9,6 +9,67 @@
       "title": "LayoutMode",
       "type": "string"
     },
+    "MonitorCalibration": {
+      "additionalProperties": false,
+      "description": "Independent per-monitor normalized (0.0-1.0) layout and PHI masks for dual-monitor setups.",
+      "properties": {
+        "monitor_id": {
+          "minLength": 1,
+          "title": "Monitor Id",
+          "type": "string"
+        },
+        "label": {
+          "default": "Monitor 1",
+          "title": "Label",
+          "type": "string"
+        },
+        "layout_mode": {
+          "$ref": "#/$defs/LayoutMode",
+          "default": "2x2"
+        },
+        "study_context_hint": {
+          "$ref": "#/$defs/StudyContext",
+          "default": "CURRENT"
+        },
+        "dpi_scale": {
+          "default": 1.0,
+          "maximum": 4.0,
+          "minimum": 0.5,
+          "title": "Dpi Scale",
+          "type": "number"
+        },
+        "global_phi_redaction_rects": {
+          "items": {
+            "$ref": "#/$defs/NormalizedRect"
+          },
+          "title": "Global Phi Redaction Rects",
+          "type": "array"
+        },
+        "viewports": {
+          "items": {
+            "$ref": "#/$defs/ViewportCalibration"
+          },
+          "minItems": 1,
+          "title": "Viewports",
+          "type": "array"
+        }
+      },
+      "required": [
+        "monitor_id",
+        "viewports"
+      ],
+      "title": "MonitorCalibration",
+      "type": "object"
+    },
+    "MonitorSelectionMode": {
+      "enum": [
+        "monitor_1",
+        "monitor_2",
+        "both"
+      ],
+      "title": "MonitorSelectionMode",
+      "type": "string"
+    },
     "NormalizedRect": {
       "additionalProperties": false,
       "properties": {
@@ -55,6 +116,15 @@
         "primary"
       ],
       "title": "QuadrantId",
+      "type": "string"
+    },
+    "StudyContext": {
+      "enum": [
+        "CURRENT",
+        "PRIOR",
+        "UNKNOWN"
+      ],
+      "title": "StudyContext",
       "type": "string"
     },
     "ViewportCalibration": {
@@ -113,7 +183,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "Window-relative normalized (0.0-1.0) PACS calibration profile, DPI-aware.",
+  "description": "Window-relative normalized (0.0-1.0) PACS calibration profile, DPI-aware, single or dual monitor.",
   "properties": {
     "profile_id": {
       "minLength": 2,
@@ -152,6 +222,10 @@
       "title": "Window Title Regex",
       "type": "string"
     },
+    "monitor_selection_mode": {
+      "$ref": "#/$defs/MonitorSelectionMode",
+      "default": "both"
+    },
     "global_phi_redaction_rects": {
       "items": {
         "$ref": "#/$defs/NormalizedRect"
@@ -165,6 +239,13 @@
       },
       "minItems": 1,
       "title": "Viewports",
+      "type": "array"
+    },
+    "monitors": {
+      "items": {
+        "$ref": "#/$defs/MonitorCalibration"
+      },
+      "title": "Monitors",
       "type": "array"
     }
   },

@@ -1,0 +1,224 @@
+import type { ClinicalTemplate, FieldState, PatientContext, StyleProfile } from "./types";
+
+export const CLINICAL_TEMPLATES: ClinicalTemplate[] = [
+  {
+    template_id: "ct_cap_default",
+    name: "CT Chest, Abdomen, and Pelvis with Contrast",
+    modality: "CT_CAP",
+    loinc_code: "79103-8",
+    indication_default: "Oncologic staging and longitudinal surveillance.",
+    technique_default: "Helical CT of the chest, abdomen, and pelvis with intravenous contrast.",
+    fields: [
+      { field_id: "lungs_airways", label: "Lungs and Airways", default_normal: "Lungs are clear without focal consolidation, pulmonary nodule, or pneumothorax.", anatomy_side: "bilateral" },
+      { field_id: "mediastinum_hilum", label: "Mediastinum and Hilum", default_normal: "No mediastinal or hilar lymphadenopathy. Heart size is normal without pericardial effusion.", anatomy_side: "midline" },
+      { field_id: "liver_biliary", label: "Liver and Biliary Tree", default_normal: "Liver is normal in size and attenuation without focal hepatic lesion. No biliary ductal dilatation.", anatomy_side: "right" },
+      { field_id: "spleen_pancreas", label: "Spleen and Pancreas", default_normal: "Spleen and pancreas are unremarkable without focal mass or ductal dilatation.", anatomy_side: "left" },
+      { field_id: "adrenals", label: "Adrenal Glands", default_normal: "Adrenal glands are normal bilaterally without nodule.", anatomy_side: "bilateral" },
+      { field_id: "kidneys_ureters", label: "Kidneys and Ureters", default_normal: "Kidneys enhance symmetrically without hydronephrosis, obstructing calculus, or solid renal mass.", anatomy_side: "bilateral" },
+      { field_id: "bowel_peritoneum", label: "Bowel and Peritoneum", default_normal: "Bowel loops are normal in caliber without obstruction, free air, or free fluid.", anatomy_side: "midline" },
+      { field_id: "pelvis_reproductive", label: "Pelvis and Reproductive Organs", default_normal: "Urinary bladder and pelvic organs are unremarkable without pelvic mass or free fluid.", anatomy_side: "midline" },
+      { field_id: "bones_soft_tissues", label: "Bones and Soft Tissues", default_normal: "No suspicious lytic or blastic osseous lesion. Visualized soft tissues are unremarkable.", anatomy_side: "unspecified" },
+      { field_id: "impression", label: "Impression", default_normal: "No acute cardiopulmonary, abdominal, or pelvic abnormality.", anatomy_side: "unspecified" },
+    ],
+  },
+  {
+    template_id: "mri_abdomen_pelvis",
+    name: "MRI Abdomen and Pelvis with and without Contrast",
+    modality: "MRI",
+    loinc_code: "24558-9",
+    indication_default: "Characterization of hepatic lesion and pelvic surveillance.",
+    technique_default: "Multiplanar T1/T2, DWI, and dynamic multiphasic post-gadolinium MRI of the abdomen and pelvis.",
+    fields: [
+      { field_id: "liver_biliary", label: "Liver and Biliary Tree", default_normal: "Normal hepatic morphology and signal intensity without focal lesion or biliary dilatation.", anatomy_side: "right" },
+      { field_id: "pancreas_spleen", label: "Pancreas and Spleen", default_normal: "Pancreas and spleen demonstrate normal signal intensity without focal mass.", anatomy_side: "left" },
+      { field_id: "adrenals", label: "Adrenal Glands", default_normal: "Bilateral adrenal glands are unremarkable.", anatomy_side: "bilateral" },
+      { field_id: "kidneys_ureters", label: "Kidneys and Collecting Systems", default_normal: "Symmetric renal enhancement without hydronephrosis or suspicious solid renal mass.", anatomy_side: "bilateral" },
+      { field_id: "pelvis_reproductive", label: "Pelvis and Reproductive Organs", default_normal: "Urinary bladder and pelvic viscera are unremarkable without mass or lymphadenopathy.", anatomy_side: "midline" },
+      { field_id: "bowel_peritoneum", label: "Bowel, Mesentery, and Peritoneum", default_normal: "No bowel wall thickening, ascites, or peritoneal nodularity.", anatomy_side: "midline" },
+      { field_id: "bones_soft_tissues", label: "Osseous Structures and Soft Tissues", default_normal: "No suspicious marrow-replacing lesion.", anatomy_side: "unspecified" },
+      { field_id: "impression", label: "Impression", default_normal: "No acute abdominal or pelvic MRI abnormality.", anatomy_side: "unspecified" },
+    ],
+  },
+  {
+    template_id: "ct_chest_pe",
+    name: "CT Pulmonary Angiography (Chest PE Protocol)",
+    modality: "CT",
+    loinc_code: "42272-5",
+    indication_default: "Acute dyspnea and pleuritic chest pain; evaluate for pulmonary embolism.",
+    technique_default: "Contrast-enhanced CT pulmonary angiography of the chest.",
+    fields: [
+      { field_id: "pulmonary_arteries", label: "Pulmonary Arteries", default_normal: "Main, lobar, segmental, and subsegmental pulmonary arteries are patent without filling defect.", anatomy_side: "bilateral" },
+      { field_id: "heart_mediastinum", label: "Heart and Mediastinum", default_normal: "Normal cardiac chamber size without right heart strain (RV/LV ratio normal). No pericardial effusion.", anatomy_side: "midline" },
+      { field_id: "lungs_pleura", label: "Lungs and Pleura", default_normal: "Lungs are clear without consolidation, pulmonary nodule, pneumothorax, or pleural effusion.", anatomy_side: "bilateral" },
+      { field_id: "upper_abdomen_bones", label: "Upper Abdomen and Osseous Structures", default_normal: "Visualized upper abdomen and thoracic osseous structures are unremarkable.", anatomy_side: "unspecified" },
+      { field_id: "impression", label: "Impression", default_normal: "No pulmonary embolism or acute intrathoracic abnormality.", anatomy_side: "unspecified" },
+    ],
+  },
+  {
+    template_id: "mri_brain",
+    name: "MRI Brain without and with Contrast",
+    modality: "MRI",
+    loinc_code: "24590-2",
+    indication_default: "Headache and focal neurologic deficit; evaluate for acute ischemia or mass.",
+    technique_default: "Multiplanar T1, T2, FLAIR, DWI/ADC, SWI, and post-contrast T1 MRI of the brain.",
+    fields: [
+      { field_id: "parenchyma_dwi", label: "Brain Parenchyma and Diffusion", default_normal: "No acute territorial infarct, restricted diffusion, mass, or abnormal parenchymal enhancement.", anatomy_side: "bilateral" },
+      { field_id: "hemorrhage_extraaxial", label: "Hemorrhage and Extra-Axial Spaces", default_normal: "No intracranial hemorrhage, subdural/epidural collection, or midline shift.", anatomy_side: "midline" },
+      { field_id: "ventricles_cisterns", label: "Ventricles and Basal Cisterns", default_normal: "Ventricles and sulci are normal in size and configuration without hydrocephalus.", anatomy_side: "midline" },
+      { field_id: "vessels_sinuses", label: "Intracranial Vessels and Paranasal Sinuses", default_normal: "Major intracranial flow voids are preserved. Paranasal sinuses and mastoid air cells are clear.", anatomy_side: "unspecified" },
+      { field_id: "impression", label: "Impression", default_normal: "No acute intracranial abnormality.", anatomy_side: "unspecified" },
+    ],
+  },
+  {
+    template_id: "ct_abdomen_pelvis",
+    name: "CT Abdomen and Pelvis with Contrast",
+    modality: "CT",
+    loinc_code: "44136-0",
+    indication_default: "Right lower quadrant abdominal pain.",
+    technique_default: "Helical CT of the abdomen and pelvis with intravenous contrast.",
+    fields: [
+      { field_id: "liver_biliary", label: "Liver and Biliary Tree", default_normal: "Liver and gallbladder are unremarkable without focal lesion or biliary dilatation.", anatomy_side: "right" },
+      { field_id: "spleen_pancreas_adrenals", label: "Spleen, Pancreas, and Adrenals", default_normal: "Spleen, pancreas, and adrenal glands are unremarkable.", anatomy_side: "bilateral" },
+      { field_id: "kidneys_ureters", label: "Kidneys and Ureters", default_normal: "No hydronephrosis, renal mass, or obstructing urolithiasis.", anatomy_side: "bilateral" },
+      { field_id: "bowel_appendix", label: "Bowel and Appendix", default_normal: "Appendix is normal in caliber without inflammatory stranding. No bowel obstruction or free air.", anatomy_side: "right" },
+      { field_id: "pelvis_bones", label: "Pelvis and Osseous Structures", default_normal: "Pelvic organs and visualized osseous structures are unremarkable.", anatomy_side: "midline" },
+      { field_id: "impression", label: "Impression", default_normal: "No acute intra-abdominal or pelvic abnormality.", anatomy_side: "unspecified" },
+    ],
+  },
+  {
+    template_id: "chest_xray",
+    name: "Chest Radiograph (PA and Lateral)",
+    modality: "XR",
+    loinc_code: "36643-5",
+    indication_default: "Cough and fever; evaluate for pneumonia.",
+    technique_default: "Frontal PA and lateral views of the chest.",
+    fields: [
+      { field_id: "lungs_pleura", label: "Lungs and Pleura", default_normal: "Lungs are clear without focal consolidation, pulmonary nodule, pleural effusion, or pneumothorax.", anatomy_side: "bilateral" },
+      { field_id: "cardiomediastinum", label: "Cardiomediastinal Silhouette", default_normal: "Cardiomediastinal silhouette is normal in size and contour.", anatomy_side: "midline" },
+      { field_id: "bones_lines", label: "Osseous Structures and Support Devices", default_normal: "Visualized osseous structures are intact. No acute fracture.", anatomy_side: "unspecified" },
+      { field_id: "impression", label: "Impression", default_normal: "No acute cardiopulmonary process.", anatomy_side: "unspecified" },
+    ],
+  },
+];
+
+export const DEFAULT_STYLE_PROFILE: StyleProfile = {
+  profile_id: "style_default_v3",
+  radiologist_name: "Attending Radiologist",
+  modality: "ALL",
+  unit_rule: "mm_under_10_cm_over",
+  impression_format: "numbered",
+  section_header_case: "UPPER",
+  phrasing_rules: [
+    "Use concise telegraphic radiology prose without filler words.",
+    "Report linear measurements < 10 mm in mm and >= 10 mm in cm unless caliper provenance dictates mm.",
+    "Include explicit Series and Image citations for every index lesion.",
+  ],
+  few_shot_examples: [
+    {
+      narrative: "Right upper lobe nodule measures 18.4 mm",
+      field_id: "lungs_airways",
+      formatted_value: "1.8 cm (18.4 mm) solid pulmonary nodule in the right upper lobe.",
+    },
+  ],
+};
+
+export interface DemoDictationScript {
+  id: string;
+  title: string;
+  template_id: string;
+  utterances: string[];
+}
+
+export const DEMO_DICTATION_SCRIPTS: DemoDictationScript[] = [
+  {
+    id: "script_ct_cap",
+    title: "CT CAP — RUL Nodule + Prior Compare + Adrenal",
+    template_id: "ct_cap_default",
+    utterances: [
+      "Right upper lobe solid pulmonary nodule measures 18.4 mm.",
+      "compare to prior",
+      "Left adrenal nodule measuring 12 mm with attenuation 6 HU.",
+      "macro steatosis",
+      "draft impression",
+    ],
+  },
+  {
+    id: "script_ct_pe",
+    title: "CT Chest PE — Acute Saddle PE (Critical Alert)",
+    template_id: "ct_chest_pe",
+    utterances: [
+      "Acute saddle pulmonary embolism extending into bilateral main pulmonary arteries.",
+      "Mild enlargement of the right ventricle with RV to LV ratio 1.3.",
+      "draft impression",
+    ],
+  },
+  {
+    id: "script_mri_abdomen",
+    title: "MRI Abdomen & Pelvis — Hepatic Cyst + Renal Cyst",
+    template_id: "mri_abdomen_pelvis",
+    utterances: [
+      "Segment VII hepatic cyst measuring 21 mm without nodular enhancement.",
+      "Simple left cortical renal cyst measuring 9 mm.",
+      "draft impression",
+    ],
+  },
+];
+
+export const SAMPLE_PRIOR_REPORTS = `Patient: Jane Doe
+MRN: 8821942
+DOB: 04/12/1968
+Accession: RAD-2025-44012
+Phone: 555-321-9876
+FINDINGS:
+Lungs: 14.2 mm solid pulmonary nodule in the right upper lobe (Series 4, Image 112). No pneumothorax.
+Liver: 21.4 mm simple hepatic cyst in segment VII.
+IMPRESSION:
+1. 14.2 mm right upper lobe solid pulmonary nodule; follow-up recommended.
+2. Benign 21.4 mm segment VII hepatic cyst.
+---
+Patient: Robert Alvarez
+MRN: 7742091
+DOB: 11/03/1955
+Email: ralvarez@example.org
+FINDINGS:
+Lungs: 7 mm left lower lobe subpleural pulmonary nodule.
+Adrenals: 11 mm left adrenal nodule measuring 5 HU.
+IMPRESSION:
+1. 7 mm left lower lobe pulmonary nodule.
+2. Lipid-rich left adrenal adenoma (5 HU).`;
+
+export function buildDefaultFields(tpl: ClinicalTemplate): Record<string, FieldState> {
+  const out: Record<string, FieldState> = {};
+  for (const f of tpl.fields) {
+    out[f.field_id] = {
+      field_id: f.field_id,
+      text: f.default_normal,
+      is_abnormal: false,
+      is_modified: false,
+      laterality: f.anatomy_side,
+      measurements: [],
+      source_utterance_ids: [],
+    };
+  }
+  return out;
+}
+
+export function createDefaultPatientContext(templateId: string): PatientContext {
+  const tpl = CLINICAL_TEMPLATES.find((t) => t.template_id === templateId) || CLINICAL_TEMPLATES[0];
+  return {
+    accession_number: "RAD-2026-10482",
+    patient_sex: "F",
+    patient_age: 62,
+    comparison_enabled: true,
+    indication_override: tpl.indication_default,
+    prior_study: {
+      study_date: "2025-06-14",
+      modality: tpl.modality,
+      summary: "Prior CT CAP showed 14.2 mm RUL pulmonary nodule and 21.4 mm Segment VII hepatic cyst.",
+      tracked_lesions: [
+        { lesion_id: "lesion_rul_nodule", label: "RUL pulmonary nodule", field_id: "lungs_airways", size_mm: 14.2, laterality: "right", prior_marking_id: "pm_rul_01" },
+        { lesion_id: "lesion_liver_cyst", label: "Segment VII hepatic cyst", field_id: "liver_biliary", size_mm: 21.4, laterality: "right", prior_marking_id: "pm_liver_02" },
+      ],
+    },
+  };
+}

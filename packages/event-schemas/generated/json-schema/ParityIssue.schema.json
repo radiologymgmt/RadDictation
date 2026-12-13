@@ -1,0 +1,58 @@
+{
+  "$defs": {
+    "ParityIssueCode": {
+      "enum": [
+        "FINDING_MISSING_FROM_IMPRESSION",
+        "SEX_ANATOMY_MISMATCH",
+        "CONTRAST_METADATA_INCOMPLETE"
+      ],
+      "title": "ParityIssueCode",
+      "type": "string"
+    },
+    "SafetySeverity": {
+      "enum": [
+        "warning",
+        "critical"
+      ],
+      "title": "SafetySeverity",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "issue_id": {
+      "title": "Issue Id",
+      "type": "string"
+    },
+    "code": {
+      "$ref": "#/$defs/ParityIssueCode"
+    },
+    "severity": {
+      "$ref": "#/$defs/SafetySeverity",
+      "default": "warning"
+    },
+    "field_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Field Id"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    }
+  },
+  "required": [
+    "issue_id",
+    "code",
+    "message"
+  ],
+  "title": "ParityIssue",
+  "type": "object"
+}

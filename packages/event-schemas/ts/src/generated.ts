@@ -27,6 +27,8 @@ export const MarkingEventSchema = z.object({
   "client_ts_ms": z.number().int().min(0).optional(),
   "server_ts_ms": z.number().int().min(0).nullable().optional(),
   "marking_id": z.string().optional(),
+  "monitor_id": z.string().nullable().optional(),
+  "display_label": z.string().nullable().optional(),
   "quadrant": z.enum(["top_left", "top_right", "bottom_left", "bottom_right", "primary"]).optional(),
   "primitive_type": z.enum(["linear_caliper", "bidirectional_caliper", "roi_polygon_or_ellipse", "arrow_pointer", "text_callout"]).optional(),
   "measurement": z.object({
@@ -145,6 +147,7 @@ export const RuntimeFlagsSchema = z.object({
   "ai_enabled": z.boolean().optional(),
   "ai_enabled_until": z.string().nullable().optional(),
   "auto_shutoff_minutes": z.number().int().min(5).max(480).optional(),
+  "cds_assist_enabled": z.boolean().optional(),
   "active_modality": z.string().optional(),
   "updated_by": z.string().optional(),
   "updated_at": z.string().nullable().optional(),
@@ -212,6 +215,7 @@ export const CalibrationProfileSchema = z.object({
   "reference_height_px": z.number().int().min(240).optional(),
   "dpi_scale": z.number().min(0.5).max(4.0).optional(),
   "window_title_regex": z.string().optional(),
+  "monitor_selection_mode": z.enum(["monitor_1", "monitor_2", "both"]).optional(),
   "global_phi_redaction_rects": z.array(z.object({
   "x": z.number().min(0.0).max(1.0),
   "y": z.number().min(0.0).max(1.0),
@@ -257,8 +261,73 @@ export const CalibrationProfileSchema = z.object({
   "height": z.number().gt(0.0).max(1.0),
 }).strict()).optional(),
 }).strict()).min(1),
+  "monitors": z.array(z.object({
+  "monitor_id": z.string().min(1),
+  "label": z.string().optional(),
+  "layout_mode": z.enum(["2x2", "1x2", "1x1"]).optional(),
+  "study_context_hint": z.enum(["CURRENT", "PRIOR", "UNKNOWN"]).optional(),
+  "dpi_scale": z.number().min(0.5).max(4.0).optional(),
+  "global_phi_redaction_rects": z.array(z.object({
+  "x": z.number().min(0.0).max(1.0),
+  "y": z.number().min(0.0).max(1.0),
+  "width": z.number().gt(0.0).max(1.0),
+  "height": z.number().gt(0.0).max(1.0),
+}).strict()).optional(),
+  "viewports": z.array(z.object({
+  "quadrant_id": z.enum(["top_left", "top_right", "bottom_left", "bottom_right", "primary"]),
+  "viewport_rect": z.object({
+  "x": z.number().min(0.0).max(1.0),
+  "y": z.number().min(0.0).max(1.0),
+  "width": z.number().gt(0.0).max(1.0),
+  "height": z.number().gt(0.0).max(1.0),
+}).strict(),
+  "hud_series_image_rect": z.object({
+  "x": z.number().min(0.0).max(1.0),
+  "y": z.number().min(0.0).max(1.0),
+  "width": z.number().gt(0.0).max(1.0),
+  "height": z.number().gt(0.0).max(1.0),
+}).strict(),
+  "hud_study_date_rect": z.object({
+  "x": z.number().min(0.0).max(1.0),
+  "y": z.number().min(0.0).max(1.0),
+  "width": z.number().gt(0.0).max(1.0),
+  "height": z.number().gt(0.0).max(1.0),
+}).strict(),
+  "hud_orientation_left_rect": z.object({
+  "x": z.number().min(0.0).max(1.0),
+  "y": z.number().min(0.0).max(1.0),
+  "width": z.number().gt(0.0).max(1.0),
+  "height": z.number().gt(0.0).max(1.0),
+}).strict().nullable().optional(),
+  "hud_orientation_right_rect": z.object({
+  "x": z.number().min(0.0).max(1.0),
+  "y": z.number().min(0.0).max(1.0),
+  "width": z.number().gt(0.0).max(1.0),
+  "height": z.number().gt(0.0).max(1.0),
+}).strict().nullable().optional(),
+  "phi_redaction_rects": z.array(z.object({
+  "x": z.number().min(0.0).max(1.0),
+  "y": z.number().min(0.0).max(1.0),
+  "width": z.number().gt(0.0).max(1.0),
+  "height": z.number().gt(0.0).max(1.0),
+}).strict()).optional(),
+}).strict()).min(1),
+}).strict()).optional(),
 }).strict();
 export type CalibrationProfile = z.infer<typeof CalibrationProfileSchema>;
+
+export const MonitorInfoSchema = z.object({
+  "monitor_id": z.string().min(1),
+  "os_index": z.number().int().min(0).optional(),
+  "label": z.string().optional(),
+  "left": z.number().int().optional(),
+  "top": z.number().int().optional(),
+  "width": z.number().int().min(320).optional(),
+  "height": z.number().int().min(240).optional(),
+  "dpi_scale": z.number().min(0.5).max(4.0).optional(),
+  "is_primary": z.boolean().optional(),
+}).strict();
+export type MonitorInfo = z.infer<typeof MonitorInfoSchema>;
 
 export const UserProfileSchema = z.object({
   "user_id": z.string(),
@@ -319,6 +388,7 @@ export const MeasurementTokenNodeSchema = z.object({
   "display_text": z.string(),
   "series_number": z.number().int().nullable().optional(),
   "image_number": z.number().int().nullable().optional(),
+  "monitor_id": z.string().nullable().optional(),
   "quadrant": z.enum(["top_left", "top_right", "bottom_left", "bottom_right", "primary"]).optional(),
   "citation_text": z.string(),
   "delta_summary": z.string().nullable().optional(),
@@ -342,6 +412,7 @@ export const ReportDocumentSchema = z.object({
   "display_text": z.string(),
   "series_number": z.number().int().nullable().optional(),
   "image_number": z.number().int().nullable().optional(),
+  "monitor_id": z.string().nullable().optional(),
   "quadrant": z.enum(["top_left", "top_right", "bottom_left", "bottom_right", "primary"]).optional(),
   "citation_text": z.string(),
   "delta_summary": z.string().nullable().optional(),
@@ -367,6 +438,287 @@ export const SessionSchema = z.object({
   "updated_at": z.string().nullable().optional(),
 }).strict();
 export type Session = z.infer<typeof SessionSchema>;
+
+export const SessionDictationStateSchema = z.object({
+  "session_id": z.string(),
+  "template_id": z.string().optional(),
+  "patient_context": z.object({
+  "accession_number": z.string().optional(),
+  "patient_sex": z.enum(["M", "F", "U"]).optional(),
+  "patient_age": z.number().int().min(0).max(120).optional(),
+  "comparison_enabled": z.boolean().optional(),
+  "indication_override": z.string().nullable().optional(),
+  "prior_study": z.object({
+  "study_date": z.string(),
+  "modality": z.string(),
+  "summary": z.string(),
+  "tracked_lesions": z.array(z.object({
+  "lesion_id": z.string(),
+  "label": z.string(),
+  "field_id": z.string(),
+  "size_mm": z.number().min(0.0).optional(),
+  "laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).optional(),
+  "prior_marking_id": z.string().nullable().optional(),
+}).strict()).optional(),
+}).strict().nullable().optional(),
+}).strict().optional(),
+  "style_profile": z.object({
+  "profile_id": z.string().optional(),
+  "radiologist_name": z.string().optional(),
+  "modality": z.enum(["ALL", "XR", "CT", "MRI", "CT_CAP"]).optional(),
+  "unit_rule": z.enum(["mm_under_10_cm_over", "always_mm", "always_cm"]).optional(),
+  "impression_format": z.enum(["numbered", "bulleted", "prose"]).optional(),
+  "section_header_case": z.enum(["UPPER", "Title"]).optional(),
+  "phrasing_rules": z.array(z.string()).optional(),
+  "few_shot_examples": z.array(z.object({
+  "narrative": z.string(),
+  "field_id": z.string(),
+  "formatted_value": z.string(),
+}).strict()).optional(),
+  "updated_at": z.string().nullable().optional(),
+}).strict().optional(),
+  "fields": z.record(z.string(), z.object({
+  "field_id": z.string(),
+  "text": z.string(),
+  "is_abnormal": z.boolean().optional(),
+  "is_modified": z.boolean().optional(),
+  "laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).optional(),
+  "measurements": z.array(z.object({
+  "value": z.number(),
+  "unit": z.enum(["mm", "cm", "HU", "%"]),
+  "dimension_label": z.string().nullable().optional(),
+}).strict()).optional(),
+  "source_utterance_ids": z.array(z.string()).optional(),
+}).strict()).optional(),
+  "utterances": z.array(z.object({
+  "utterance_id": z.string().optional(),
+  "text": z.string(),
+  "timestamp_ms": z.number().int(),
+  "source": z.enum(["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert"]).optional(),
+  "is_fast_command": z.boolean().optional(),
+  "command_action": z.string().nullable().optional(),
+  "total_ms": z.number().min(0.0).optional(),
+}).strict()).optional(),
+  "safety_flags": z.array(z.object({
+  "flag_id": z.string().optional(),
+  "code": z.enum(["LATERALITY_CONFLICT", "MEASUREMENT_UNGROUNDED", "ACR_CRITICAL_FINDING", "PLAUSIBILITY_WARNING"]),
+  "severity": z.enum(["warning", "critical"]).optional(),
+  "field_id": z.string(),
+  "message": z.string(),
+  "spoken_laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).nullable().optional(),
+  "target_laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).nullable().optional(),
+  "decision_probability": z.number().min(0.0).max(1.0).nullable().optional(),
+  "resolved": z.boolean().optional(),
+  "resolution_action": z.enum(["confirm", "swap_side", "dismiss", "comm_logged"]).nullable().optional(),
+}).strict()).optional(),
+  "guidelines": z.array(z.object({
+  "guideline_id": z.string(),
+  "guideline_name": z.string(),
+  "citation_source": z.string(),
+  "trigger_field_id": z.string(),
+  "trigger_finding": z.string(),
+  "recommendation_text": z.string(),
+  "applied": z.boolean().optional(),
+}).strict()).optional(),
+  "parity_issues": z.array(z.object({
+  "issue_id": z.string(),
+  "code": z.enum(["FINDING_MISSING_FROM_IMPRESSION", "SEX_ANATOMY_MISMATCH", "CONTRAST_METADATA_INCOMPLETE"]),
+  "severity": z.enum(["warning", "critical"]).optional(),
+  "field_id": z.string().nullable().optional(),
+  "message": z.string(),
+}).strict()).optional(),
+  "critical_comms": z.array(z.object({
+  "log_id": z.string().optional(),
+  "communicated_to": z.string().min(1),
+  "method": z.enum(["Phone", "Secure Chat", "In Person"]).optional(),
+  "timestamp_iso": z.string(),
+  "finding_summary": z.string(),
+}).strict()).optional(),
+  "drafted_impression": z.string().nullable().optional(),
+  "undo_depth": z.number().int().optional(),
+  "last_metrics": z.object({
+  "vad_ms": z.number().optional(),
+  "stage1_asr_ms": z.number().optional(),
+  "stage2_router_ms": z.number().optional(),
+  "decisions_ms": z.number().optional(),
+  "safety_render_ms": z.number().optional(),
+  "total_e2e_ms": z.number().optional(),
+  "prompt_tokens": z.number().int().optional(),
+  "output_tokens": z.number().int().optional(),
+  "cached_tokens": z.number().int().optional(),
+  "model_used": z.string().optional(),
+}).strict().nullable().optional(),
+  "active_monitors": z.array(z.string()).optional(),
+  "updated_at": z.string().nullable().optional(),
+}).strict();
+export type SessionDictationState = z.infer<typeof SessionDictationStateSchema>;
+
+export const DeltaOpSchema = z.object({
+  "op_id": z.string().optional(),
+  "action": z.enum(["upsert", "append", "replace", "clear"]).optional(),
+  "field_id": z.string().min(1),
+  "value": z.string().optional(),
+  "laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).optional(),
+  "measurements": z.array(z.object({
+  "value": z.number(),
+  "unit": z.enum(["mm", "cm", "HU", "%"]),
+  "dimension_label": z.string().nullable().optional(),
+}).strict()).optional(),
+  "is_negated": z.boolean().optional(),
+  "target_op_id": z.string().nullable().optional(),
+  "acr_critical_cue": z.string().nullable().optional(),
+}).strict();
+export type DeltaOp = z.infer<typeof DeltaOpSchema>;
+
+export const FieldStateSchema = z.object({
+  "field_id": z.string(),
+  "text": z.string(),
+  "is_abnormal": z.boolean().optional(),
+  "is_modified": z.boolean().optional(),
+  "laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).optional(),
+  "measurements": z.array(z.object({
+  "value": z.number(),
+  "unit": z.enum(["mm", "cm", "HU", "%"]),
+  "dimension_label": z.string().nullable().optional(),
+}).strict()).optional(),
+  "source_utterance_ids": z.array(z.string()).optional(),
+}).strict();
+export type FieldState = z.infer<typeof FieldStateSchema>;
+
+export const TranscriptUtteranceSchema = z.object({
+  "utterance_id": z.string().optional(),
+  "text": z.string(),
+  "timestamp_ms": z.number().int(),
+  "source": z.enum(["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert"]).optional(),
+  "is_fast_command": z.boolean().optional(),
+  "command_action": z.string().nullable().optional(),
+  "total_ms": z.number().min(0.0).optional(),
+}).strict();
+export type TranscriptUtterance = z.infer<typeof TranscriptUtteranceSchema>;
+
+export const PatientContextSchema = z.object({
+  "accession_number": z.string().optional(),
+  "patient_sex": z.enum(["M", "F", "U"]).optional(),
+  "patient_age": z.number().int().min(0).max(120).optional(),
+  "comparison_enabled": z.boolean().optional(),
+  "indication_override": z.string().nullable().optional(),
+  "prior_study": z.object({
+  "study_date": z.string(),
+  "modality": z.string(),
+  "summary": z.string(),
+  "tracked_lesions": z.array(z.object({
+  "lesion_id": z.string(),
+  "label": z.string(),
+  "field_id": z.string(),
+  "size_mm": z.number().min(0.0).optional(),
+  "laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).optional(),
+  "prior_marking_id": z.string().nullable().optional(),
+}).strict()).optional(),
+}).strict().nullable().optional(),
+}).strict();
+export type PatientContext = z.infer<typeof PatientContextSchema>;
+
+export const ExamScheduleItemSchema = z.object({
+  "schedule_id": z.string(),
+  "scheduled_time": z.string(),
+  "accession_number": z.string(),
+  "patient_label": z.string(),
+  "patient_sex": z.enum(["M", "F", "U"]).optional(),
+  "patient_age": z.number().int().min(0).max(120).optional(),
+  "modality": z.string(),
+  "exam_name": z.string(),
+  "template_id": z.string(),
+  "indication": z.string(),
+  "prior_date": z.string().nullable().optional(),
+  "prior_summary": z.string().nullable().optional(),
+}).strict();
+export type ExamScheduleItem = z.infer<typeof ExamScheduleItemSchema>;
+
+export const ClinicalVoiceMacroSchema = z.object({
+  "macro_id": z.string().optional(),
+  "trigger_phrase": z.string().min(1),
+  "label": z.string().min(1),
+  "field_id": z.string().min(1),
+  "text": z.string().min(1),
+  "laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).optional(),
+  "is_abnormal": z.boolean().optional(),
+  "modalities": z.array(z.string()).optional(),
+}).strict();
+export type ClinicalVoiceMacro = z.infer<typeof ClinicalVoiceMacroSchema>;
+
+export const StyleProfileSchema = z.object({
+  "profile_id": z.string().optional(),
+  "radiologist_name": z.string().optional(),
+  "modality": z.enum(["ALL", "XR", "CT", "MRI", "CT_CAP"]).optional(),
+  "unit_rule": z.enum(["mm_under_10_cm_over", "always_mm", "always_cm"]).optional(),
+  "impression_format": z.enum(["numbered", "bulleted", "prose"]).optional(),
+  "section_header_case": z.enum(["UPPER", "Title"]).optional(),
+  "phrasing_rules": z.array(z.string()).optional(),
+  "few_shot_examples": z.array(z.object({
+  "narrative": z.string(),
+  "field_id": z.string(),
+  "formatted_value": z.string(),
+}).strict()).optional(),
+  "updated_at": z.string().nullable().optional(),
+}).strict();
+export type StyleProfile = z.infer<typeof StyleProfileSchema>;
+
+export const SafetyFlagSchema = z.object({
+  "flag_id": z.string().optional(),
+  "code": z.enum(["LATERALITY_CONFLICT", "MEASUREMENT_UNGROUNDED", "ACR_CRITICAL_FINDING", "PLAUSIBILITY_WARNING"]),
+  "severity": z.enum(["warning", "critical"]).optional(),
+  "field_id": z.string(),
+  "message": z.string(),
+  "spoken_laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).nullable().optional(),
+  "target_laterality": z.enum(["left", "right", "bilateral", "midline", "unspecified"]).nullable().optional(),
+  "decision_probability": z.number().min(0.0).max(1.0).nullable().optional(),
+  "resolved": z.boolean().optional(),
+  "resolution_action": z.enum(["confirm", "swap_side", "dismiss", "comm_logged"]).nullable().optional(),
+}).strict();
+export type SafetyFlag = z.infer<typeof SafetyFlagSchema>;
+
+export const GuidelineRecommendationSchema = z.object({
+  "guideline_id": z.string(),
+  "guideline_name": z.string(),
+  "citation_source": z.string(),
+  "trigger_field_id": z.string(),
+  "trigger_finding": z.string(),
+  "recommendation_text": z.string(),
+  "applied": z.boolean().optional(),
+}).strict();
+export type GuidelineRecommendation = z.infer<typeof GuidelineRecommendationSchema>;
+
+export const ParityIssueSchema = z.object({
+  "issue_id": z.string(),
+  "code": z.enum(["FINDING_MISSING_FROM_IMPRESSION", "SEX_ANATOMY_MISMATCH", "CONTRAST_METADATA_INCOMPLETE"]),
+  "severity": z.enum(["warning", "critical"]).optional(),
+  "field_id": z.string().nullable().optional(),
+  "message": z.string(),
+}).strict();
+export type ParityIssue = z.infer<typeof ParityIssueSchema>;
+
+export const CriticalCommunicationLogSchema = z.object({
+  "log_id": z.string().optional(),
+  "communicated_to": z.string().min(1),
+  "method": z.enum(["Phone", "Secure Chat", "In Person"]).optional(),
+  "timestamp_iso": z.string(),
+  "finding_summary": z.string(),
+}).strict();
+export type CriticalCommunicationLog = z.infer<typeof CriticalCommunicationLogSchema>;
+
+export const LatencyMetricsSchema = z.object({
+  "vad_ms": z.number().optional(),
+  "stage1_asr_ms": z.number().optional(),
+  "stage2_router_ms": z.number().optional(),
+  "decisions_ms": z.number().optional(),
+  "safety_render_ms": z.number().optional(),
+  "total_e2e_ms": z.number().optional(),
+  "prompt_tokens": z.number().int().optional(),
+  "output_tokens": z.number().int().optional(),
+  "cached_tokens": z.number().int().optional(),
+  "model_used": z.string().optional(),
+}).strict();
+export type LatencyMetrics = z.infer<typeof LatencyMetricsSchema>;
 
 export const SuggestionRecordSchema = z.object({
   "suggestion_id": z.string().optional(),

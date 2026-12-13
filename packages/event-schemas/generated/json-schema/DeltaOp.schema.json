@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "DeltaMeasurement": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "mm",
+            "cm",
+            "HU",
+            "%"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "dimension_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimension Label"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "DeltaMeasurement",
+      "type": "object"
+    },
+    "DeltaOpAction": {
+      "enum": [
+        "upsert",
+        "append",
+        "replace",
+        "clear"
+      ],
+      "title": "DeltaOpAction",
+      "type": "string"
+    },
+    "Laterality": {
+      "enum": [
+        "left",
+        "right",
+        "bilateral",
+        "midline",
+        "unspecified"
+      ],
+      "title": "Laterality",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Compact structured patch routed from free-speech dictation to a template field.",
+  "properties": {
+    "op_id": {
+      "title": "Op Id",
+      "type": "string"
+    },
+    "action": {
+      "$ref": "#/$defs/DeltaOpAction",
+      "default": "upsert"
+    },
+    "field_id": {
+      "minLength": 1,
+      "title": "Field Id",
+      "type": "string"
+    },
+    "value": {
+      "default": "",
+      "title": "Value",
+      "type": "string"
+    },
+    "laterality": {
+      "$ref": "#/$defs/Laterality",
+      "default": "unspecified"
+    },
+    "measurements": {
+      "items": {
+        "$ref": "#/$defs/DeltaMeasurement"
+      },
+      "title": "Measurements",
+      "type": "array"
+    },
+    "is_negated": {
+      "default": false,
+      "title": "Is Negated",
+      "type": "boolean"
+    },
+    "target_op_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Op Id"
+    },
+    "acr_critical_cue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Acr Critical Cue"
+    }
+  },
+  "required": [
+    "field_id"
+  ],
+  "title": "DeltaOp",
+  "type": "object"
+}

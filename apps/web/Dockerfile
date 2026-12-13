@@ -13,5 +13,6 @@ ENV NODE_ENV=production \
     PORT=3000
 COPY --from=builder /app/apps/web/.next/standalone ./
 COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder /app/apps/web/server-proxy.mjs ./apps/web/server-proxy.mjs
 EXPOSE 3000
-CMD ["node", "apps/web/server.js"]
+CMD ["node", "apps/web/server-proxy.mjs"]

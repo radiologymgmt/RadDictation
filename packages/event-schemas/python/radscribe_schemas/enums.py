@@ -112,3 +112,48 @@ class PriorEventType(StrEnum):
 class QAEventType(StrEnum):
     RAISED = "qa.flag_raised"
     RESOLVED = "qa.flag_resolved"
+
+
+class MonitorSelectionMode(StrEnum):
+    MONITOR_1 = "monitor_1"
+    MONITOR_2 = "monitor_2"
+    BOTH = "both"
+
+
+class Laterality(StrEnum):
+    LEFT = "left"
+    RIGHT = "right"
+    BILATERAL = "bilateral"
+    MIDLINE = "midline"
+    UNSPECIFIED = "unspecified"
+
+
+class DeltaOpAction(StrEnum):
+    UPSERT = "upsert"
+    APPEND = "append"
+    REPLACE = "replace"
+    CLEAR = "clear"
+
+
+class SafetyFlagCode(StrEnum):
+    LATERALITY_CONFLICT = "LATERALITY_CONFLICT"
+    MEASUREMENT_UNGROUNDED = "MEASUREMENT_UNGROUNDED"
+    ACR_CRITICAL_FINDING = "ACR_CRITICAL_FINDING"
+    PLAUSIBILITY_WARNING = "PLAUSIBILITY_WARNING"
+
+
+class SafetySeverity(StrEnum):
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class ParityIssueCode(StrEnum):
+    FINDING_MISSING_FROM_IMPRESSION = "FINDING_MISSING_FROM_IMPRESSION"
+    SEX_ANATOMY_MISMATCH = "SEX_ANATOMY_MISMATCH"
+    CONTRAST_METADATA_INCOMPLETE = "CONTRAST_METADATA_INCOMPLETE"
+
+
+class CriticalCommMethod(StrEnum):
+    PHONE = "Phone"
+    SECURE_CHAT = "Secure Chat"
+    IN_PERSON = "In Person"

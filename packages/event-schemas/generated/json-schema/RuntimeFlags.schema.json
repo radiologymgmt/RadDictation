@@ -28,6 +28,12 @@
       "title": "Auto Shutoff Minutes",
       "type": "integer"
     },
+    "cds_assist_enabled": {
+      "default": false,
+      "description": "Opt-in toggle for human-reviewed CDS-assist helpers (AI Impression draft, ACR/Fleischner cards, critical triage).",
+      "title": "Cds Assist Enabled",
+      "type": "boolean"
+    },
     "active_modality": {
       "default": "CT_CAP",
       "title": "Active Modality",

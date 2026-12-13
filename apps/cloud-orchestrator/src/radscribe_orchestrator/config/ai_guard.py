@@ -104,17 +104,20 @@ class RuntimeFlagsGuard:
         active_modality: Optional[str],
         actor_user_id: str,
         actor_roles: list[UserRole],
+        cds_assist_enabled: Optional[bool] = None,
     ) -> RuntimeFlags:
         current = self.get_flags(force_refresh=True)
         now_utc = self._clock()
         shutoff_mins = auto_shutoff_minutes if auto_shutoff_minutes is not None else current.auto_shutoff_minutes
         modality = active_modality if active_modality is not None else current.active_modality
+        cds_enabled = cds_assist_enabled if cds_assist_enabled is not None else current.cds_assist_enabled
         enabled_until = (now_utc + timedelta(minutes=shutoff_mins)) if ai_enabled else None
 
         updated = RuntimeFlags(
             ai_enabled=ai_enabled,
             ai_enabled_until=enabled_until,
             auto_shutoff_minutes=shutoff_mins,
+            cds_assist_enabled=cds_enabled,
             active_modality=modality,
             updated_by=actor_user_id,
             updated_at=now_utc,
@@ -133,6 +136,7 @@ class RuntimeFlagsGuard:
                     "ai_enabled": ai_enabled,
                     "ai_enabled_until": enabled_until.isoformat() if enabled_until else None,
                     "auto_shutoff_minutes": shutoff_mins,
+                    "cds_assist_enabled": cds_enabled,
                     "active_modality": modality,
                 },
             )

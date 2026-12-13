@@ -17,6 +17,7 @@ export interface RuntimeFlagsEnvelope {
     ai_enabled: boolean;
     ai_enabled_until: string | null;
     auto_shutoff_minutes: number;
+    cds_assist_enabled?: boolean;
     active_modality: string;
     updated_by: string;
     updated_at: string | null;
@@ -55,6 +56,8 @@ export interface MarkingEventDto {
   sequence_num: number;
   client_ts_ms: number;
   marking_id: string;
+  monitor_id?: string | null;
+  display_label?: string | null;
   quadrant: string;
   primitive_type: string;
   measurement?: MeasurementPayload | null;

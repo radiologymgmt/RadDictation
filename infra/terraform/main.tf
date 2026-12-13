@@ -6,6 +6,7 @@ locals {
     "firebaserules.googleapis.com",
     "storage.googleapis.com",
     "healthcare.googleapis.com",
+    "dlp.googleapis.com",
     "aiplatform.googleapis.com",
     "speech.googleapis.com",
     "secretmanager.googleapis.com",
@@ -74,6 +75,9 @@ locals {
     "roles/datastore.user",
     "roles/storage.objectAdmin",
     "roles/healthcare.dicomEditor",
+    "roles/healthcare.hl7V2Ingest",
+    "roles/healthcare.fhirResourceEditor",
+    "roles/dlp.user",
     "roles/aiplatform.user",
     "roles/speech.client",
     "roles/secretmanager.secretAccessor",
@@ -162,6 +166,17 @@ resource "google_healthcare_dicom_store" "priors" {
   dataset = google_healthcare_dataset.radscribe.id
 }
 
+resource "google_healthcare_hl7_v2_store" "ris_oru_store" {
+  name    = "radscribe-hl7v2-oru"
+  dataset = google_healthcare_dataset.radscribe.id
+}
+
+resource "google_healthcare_fhir_store" "fhir_r4_store" {
+  name    = "radscribe-fhir-r4"
+  dataset = google_healthcare_dataset.radscribe.id
+  version = "R4"
+}
+
 # --- Cloud Run v2: Cloud Orchestrator (min_instances = 0 for $0.00 idle) ---
 resource "google_cloud_run_v2_service" "orchestrator" {
   name     = "radscribe-orchestrator"
@@ -169,7 +184,9 @@ resource "google_cloud_run_v2_service" "orchestrator" {
   ingress  = "INGRESS_TRAFFIC_ALL"
 
   template {
-    service_account = google_service_account.orchestrator.email
+    service_account  = google_service_account.orchestrator.email
+    timeout          = "3600s"
+    session_affinity = true
 
     scaling {
       min_instance_count = 0
@@ -211,6 +228,14 @@ resource "google_cloud_run_v2_service" "orchestrator" {
         value = "gemini-2.5-flash"
       }
       env {
+        name  = "VERTEX_FALLBACK_MODEL"
+        value = "gemini-2.5-flash-lite"
+      }
+      env {
+        name  = "ENABLE_CLOUD_DLP"
+        value = "true"
+      }
+      env {
         name  = "STT_V2_LOCATION"
         value = var.region
       }
@@ -248,7 +273,9 @@ resource "google_cloud_run_v2_service" "web" {
   ingress  = "INGRESS_TRAFFIC_ALL"
 
   template {
-    service_account = google_service_account.web.email
+    service_account  = google_service_account.web.email
+    timeout          = "3600s"
+    session_affinity = true
 
     scaling {
       min_instance_count = 0

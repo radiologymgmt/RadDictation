@@ -1,0 +1,90 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schedule_id": {
+      "title": "Schedule Id",
+      "type": "string"
+    },
+    "scheduled_time": {
+      "title": "Scheduled Time",
+      "type": "string"
+    },
+    "accession_number": {
+      "title": "Accession Number",
+      "type": "string"
+    },
+    "patient_label": {
+      "title": "Patient Label",
+      "type": "string"
+    },
+    "patient_sex": {
+      "default": "U",
+      "enum": [
+        "M",
+        "F",
+        "U"
+      ],
+      "title": "Patient Sex",
+      "type": "string"
+    },
+    "patient_age": {
+      "default": 50,
+      "maximum": 120,
+      "minimum": 0,
+      "title": "Patient Age",
+      "type": "integer"
+    },
+    "modality": {
+      "title": "Modality",
+      "type": "string"
+    },
+    "exam_name": {
+      "title": "Exam Name",
+      "type": "string"
+    },
+    "template_id": {
+      "title": "Template Id",
+      "type": "string"
+    },
+    "indication": {
+      "title": "Indication",
+      "type": "string"
+    },
+    "prior_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prior Date"
+    },
+    "prior_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prior Summary"
+    }
+  },
+  "required": [
+    "schedule_id",
+    "scheduled_time",
+    "accession_number",
+    "patient_label",
+    "modality",
+    "exam_name",
+    "template_id",
+    "indication"
+  ],
+  "title": "ExamScheduleItem",
+  "type": "object"
+}

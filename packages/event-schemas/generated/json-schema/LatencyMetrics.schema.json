@@ -1,0 +1,57 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "vad_ms": {
+      "default": 0.0,
+      "title": "Vad Ms",
+      "type": "number"
+    },
+    "stage1_asr_ms": {
+      "default": 0.0,
+      "title": "Stage1 Asr Ms",
+      "type": "number"
+    },
+    "stage2_router_ms": {
+      "default": 0.0,
+      "title": "Stage2 Router Ms",
+      "type": "number"
+    },
+    "decisions_ms": {
+      "default": 0.0,
+      "title": "Decisions Ms",
+      "type": "number"
+    },
+    "safety_render_ms": {
+      "default": 0.0,
+      "title": "Safety Render Ms",
+      "type": "number"
+    },
+    "total_e2e_ms": {
+      "default": 0.0,
+      "title": "Total E2E Ms",
+      "type": "number"
+    },
+    "prompt_tokens": {
+      "default": 0,
+      "title": "Prompt Tokens",
+      "type": "integer"
+    },
+    "output_tokens": {
+      "default": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+    },
+    "cached_tokens": {
+      "default": 0,
+      "title": "Cached Tokens",
+      "type": "integer"
+    },
+    "model_used": {
+      "default": "deterministic",
+      "title": "Model Used",
+      "type": "string"
+    }
+  },
+  "title": "LatencyMetrics",
+  "type": "object"
+}

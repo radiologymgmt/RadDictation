@@ -7,6 +7,7 @@ import {
   Activity,
   Cpu,
   Database,
+  FileCode2,
   FileText,
   HelpCircle,
   Power,
@@ -14,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Stethoscope,
 } from "lucide-react";
 import { apiFetch, type RuntimeFlagsEnvelope, type SpendTelemetry } from "@/lib/api";
@@ -23,6 +25,7 @@ interface RuntimeContextValue {
   spend: SpendTelemetry | null;
   refreshFlags: () => Promise<void>;
   toggleAI: (enabled: boolean, shutoffMinutes?: number) => Promise<void>;
+  toggleCdsAssist: (enabled: boolean) => Promise<void>;
 }
 
 const RuntimeContext = createContext<RuntimeContextValue>({
@@ -30,6 +33,7 @@ const RuntimeContext = createContext<RuntimeContextValue>({
   spend: null,
   refreshFlags: async () => {},
   toggleAI: async () => {},
+  toggleCdsAssist: async () => {},
 });
 
 export function useRuntimeFlags() {
@@ -65,6 +69,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ai_enabled: false,
           ai_enabled_until: null,
           auto_shutoff_minutes: 60,
+          cds_assist_enabled: false,
           active_modality: "CT_CAP",
           updated_by: "offline_fail_closed",
           updated_at: null,
@@ -99,6 +104,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({
             ai_enabled: enabled,
             auto_shutoff_minutes: shutoffMinutes ?? flagsEnv?.flags.auto_shutoff_minutes ?? 60,
+            cds_assist_enabled: flagsEnv?.flags.cds_assist_enabled ?? false,
+          }),
+        });
+        setFlagsEnv(res);
+        setCountdown(res.remaining_seconds);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [flagsEnv]
+  );
+
+  const toggleCdsAssist = useCallback(
+    async (enabled: boolean) => {
+      setBusy(true);
+      try {
+        const res = await apiFetch<RuntimeFlagsEnvelope>("/api/v1/runtime-flags", {
+          method: "PUT",
+          body: JSON.stringify({
+            ai_enabled: Boolean(flagsEnv?.flags.ai_enabled),
+            auto_shutoff_minutes: flagsEnv?.flags.auto_shutoff_minutes ?? 60,
+            cds_assist_enabled: enabled,
           }),
         });
         setFlagsEnv(res);
@@ -111,8 +138,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   const aiOn = Boolean(flagsEnv?.effective_enabled && countdown > 0);
+  const cdsOn = Boolean(flagsEnv?.flags.cds_assist_enabled);
   const navItems = [
     { href: "/session/demo_session_01", label: "Dictation", icon: Stethoscope },
+    { href: "/profiler", label: "Style Profiler", icon: Sparkles },
+    { href: "/interop", label: "HL7 / FHIR", icon: FileCode2 },
     { href: "/dashboard", label: "Dashboard", icon: Activity },
     { href: "/datasets", label: "Datasets", icon: Database },
     { href: "/templates", label: "Templates", icon: FileText },
@@ -123,7 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <RuntimeContext.Provider value={{ flagsEnv, spend, refreshFlags, toggleAI }}>
+    <RuntimeContext.Provider value={{ flagsEnv, spend, refreshFlags, toggleAI, toggleCdsAssist }}>
       <div className="flex min-h-screen flex-col">
         <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
@@ -186,6 +216,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Spend: ${spend.estimated_total_usd.toFixed(4)}
                 </span>
               )}
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => toggleCdsAssist(!cdsOn)}
+                title="Toggle clinician-reviewed CDS Assist helpers (AI Impression Draft, ACR/Fleischner Cards, Critical Triage)"
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+                  cdsOn
+                    ? "border-sky-500/50 bg-sky-500/20 text-sky-200 hover:bg-sky-500/30"
+                    : "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+                } disabled:opacity-50`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {cdsOn ? "CDS Assist: ON" : "CDS Assist: OFF"}
+              </button>
 
               <button
                 type="button"

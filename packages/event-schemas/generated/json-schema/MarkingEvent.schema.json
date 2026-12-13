@@ -482,6 +482,32 @@
       "title": "Marking Id",
       "type": "string"
     },
+    "monitor_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Diagnostic monitor identifier (e.g. monitor_1, monitor_2).",
+      "title": "Monitor Id"
+    },
+    "display_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Human-readable monitor label.",
+      "title": "Display Label"
+    },
     "quadrant": {
       "$ref": "#/$defs/QuadrantId",
       "default": "top_left"

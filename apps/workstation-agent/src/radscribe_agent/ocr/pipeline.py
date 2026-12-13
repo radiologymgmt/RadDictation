@@ -22,7 +22,7 @@ from radscribe_schemas import (
     StudyContext,
 )
 
-from ..calibration.profile import crop_viewport_with_phi_mask, rect_to_pixels
+from ..calibration.profile import crop_viewport_with_phi_mask, get_monitor_calibration, rect_to_pixels
 from .delta_isolation import classify_primitive_geometry, isolate_annotation_delta
 
 _BIDIR_RE = re.compile(r"(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|cm)\b", re.IGNORECASE)
@@ -310,11 +310,18 @@ class MarkingCapturePipeline:
         session_id: str,
         workstation_id: str,
         sequence_num: int,
+        monitor_id: Optional[str] = None,
+        display_label: Optional[str] = None,
     ) -> Optional[MarkingEvent]:
         t0 = time.perf_counter()
 
-        before_tile, vp = crop_viewport_with_phi_mask(before_frame_rgb, self._profile, quadrant_id)
-        after_tile, _ = crop_viewport_with_phi_mask(after_frame_rgb, self._profile, quadrant_id)
+        before_tile, vp = crop_viewport_with_phi_mask(
+            before_frame_rgb, self._profile, quadrant_id, monitor_id=monitor_id
+        )
+        after_tile, _ = crop_viewport_with_phi_mask(
+            after_frame_rgb, self._profile, quadrant_id, monitor_id=monitor_id
+        )
+        mon_cal = get_monitor_calibration(self._profile, monitor_id)
 
         iso = isolate_annotation_delta(before_tile, after_tile)
         if not iso.accepted or iso.bbox_pixels is None:
@@ -360,6 +367,8 @@ class MarkingCapturePipeline:
             study_context = StudyContext.CURRENT
         elif study_date and self._current_study_date:
             study_context = StudyContext.CURRENT if study_date == self._current_study_date else StudyContext.PRIOR
+        elif mon_cal is not None and mon_cal.study_context_hint != StudyContext.UNKNOWN:
+            study_context = mon_cal.study_context_hint
 
         orientation = OrientationTags(left_edge=left_tag, right_edge=right_tag)
         measurement = parse_measurement_ocr(ann_text, ann_conf)
@@ -379,6 +388,8 @@ class MarkingCapturePipeline:
             session_id=session_id,
             workstation_id=workstation_id,
             sequence_num=sequence_num,
+            monitor_id=monitor_id,
+            display_label=display_label or (mon_cal.label if mon_cal is not None else None),
             quadrant=quadrant_id,
             primitive_type=primitive,
             measurement=measurement,

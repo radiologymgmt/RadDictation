@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "guideline_id": {
+      "title": "Guideline Id",
+      "type": "string"
+    },
+    "guideline_name": {
+      "title": "Guideline Name",
+      "type": "string"
+    },
+    "citation_source": {
+      "title": "Citation Source",
+      "type": "string"
+    },
+    "trigger_field_id": {
+      "title": "Trigger Field Id",
+      "type": "string"
+    },
+    "trigger_finding": {
+      "title": "Trigger Finding",
+      "type": "string"
+    },
+    "recommendation_text": {
+      "title": "Recommendation Text",
+      "type": "string"
+    },
+    "applied": {
+      "default": false,
+      "title": "Applied",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "guideline_id",
+    "guideline_name",
+    "citation_source",
+    "trigger_field_id",
+    "trigger_finding",
+    "recommendation_text"
+  ],
+  "title": "GuidelineRecommendation",
+  "type": "object"
+}

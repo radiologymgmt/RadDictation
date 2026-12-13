@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "Laterality": {
+      "enum": [
+        "left",
+        "right",
+        "bilateral",
+        "midline",
+        "unspecified"
+      ],
+      "title": "Laterality",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "macro_id": {
+      "title": "Macro Id",
+      "type": "string"
+    },
+    "trigger_phrase": {
+      "minLength": 1,
+      "title": "Trigger Phrase",
+      "type": "string"
+    },
+    "label": {
+      "minLength": 1,
+      "title": "Label",
+      "type": "string"
+    },
+    "field_id": {
+      "minLength": 1,
+      "title": "Field Id",
+      "type": "string"
+    },
+    "text": {
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "laterality": {
+      "$ref": "#/$defs/Laterality",
+      "default": "unspecified"
+    },
+    "is_abnormal": {
+      "default": true,
+      "title": "Is Abnormal",
+      "type": "boolean"
+    },
+    "modalities": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Modalities",
+      "type": "array"
+    }
+  },
+  "required": [
+    "trigger_phrase",
+    "label",
+    "field_id",
+    "text"
+  ],
+  "title": "ClinicalVoiceMacro",
+  "type": "object"
+}

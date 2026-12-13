@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================================
-// RadScribe Platform — Cloud Firestore Security Rules (v2.0.0)
+// RadScribe Platform — Cloud Firestore Security Rules (v3.0.0)
 // Strictly Non-SaMD Radiology Workflow Documentation & Provenance
 // ============================================================================
 //
@@ -22,6 +22,7 @@ rules_version = '2';
 //   - ai_enabled_until: timestamp | ISO-8601 string | null (REQUIRED non-null
 //       when ai_enabled == true; fail-closed expiration gate)
 //   - auto_shutoff_minutes: int (required, 5..480) - auto-shutoff duration
+//   - cds_assist_enabled: bool (optional) - opt-in human-reviewed CDS-assist toggle
 //   - active_modality: string (required, 2..64 chars) - active modality ID
 //   - updated_by: string (required, == request.auth.uid, 1..128 chars)
 //   - updated_at: timestamp | ISO-8601 string | null (optional)
@@ -67,6 +68,8 @@ rules_version = '2';
 //   - client_ts_ms: int (required, >= 0, IMMUTABLE)
 //   - server_ts_ms: int | null (optional, >= 0)
 //   - marking_id: string (required, == markingId, 1..128 chars, IMMUTABLE)
+//   - monitor_id: string | null (optional, <= 64 chars) - diagnostic monitor ID
+//   - display_label: string | null (optional, <= 120 chars) - monitor label
 //   - quadrant: 'top_left'|'top_right'|'bottom_left'|'bottom_right'|'primary'
 //   - primitive_type: 'linear_caliper'|'bidirectional_caliper'|
 //       'roi_polygon_or_ellipse'|'arrow_pointer'|'text_callout'
@@ -112,6 +115,29 @@ rules_version = '2';
 //   - signed_off_at: timestamp | ISO-8601 string | null (required when signed_off)
 //   - updated_at: timestamp | ISO-8601 string | null (optional)
 //
+// Subcollection: sessions/{sessionId}/dictation_state/{docId}
+// Document ID: 'current' (SessionDictationState) | 'undo_stack' ({ items: list })
+// Fields for 'current':
+//   - session_id: string (required, == sessionId, 1..128 chars, IMMUTABLE)
+//   - template_id: string (required, 1..128 chars)
+//   - patient_context: map<PatientContext> (optional)
+//   - style_profile: map<StyleProfile> (optional)
+//   - fields: map<string, FieldState> (optional, <= 50 entries)
+//   - utterances: list<TranscriptUtterance> (optional, <= 500 items)
+//   - safety_flags: list<SafetyFlag> (optional, <= 200 items)
+//   - guidelines: list<GuidelineRecommendation> (optional, <= 100 items)
+//   - parity_issues: list<ParityIssue> (optional, <= 100 items)
+//   - critical_comms: list<CriticalCommunicationLog> (optional, <= 100 items)
+//   - drafted_impression: string | null (optional, <= 16000 chars)
+//   - undo_depth: int (optional, 0..40)
+//   - last_metrics: map<LatencyMetrics> | null (optional)
+//   - active_monitors: list<string> (optional, <= 8 items)
+//   - updated_at: timestamp | ISO-8601 string | null (optional)
+// Fields for 'undo_stack':
+//   - items: list<map> (required, <= 40 snapshots)
+//   - Read/Create/Update: session owner or super_admin/demo_presenter.
+//   - Delete: super_admin only.
+//
 // Subcollection: prior_studies/{studyId}/markings/{priorMarkingId}
 // (Note: prior_studies/{studyId} may be a virtual container document.)
 // Fields (PriorMarkingRecord):
@@ -135,8 +161,36 @@ rules_version = '2';
 //
 // Collection: report_templates/{templateId} (ReportTemplate)
 // Collection: modalities/{modalityId} (ModalityConfig)
-// Collection: calibration_profiles/{profileId} (CalibrationProfile)
+// Collection: calibration_profiles/{profileId} (CalibrationProfile; optional
+//   monitor_selection_mode: 'monitor_1'|'monitor_2'|'both', monitors: list <= 8)
 // Collection: demo_cases/{caseId} (DemoCasePreset)
+//
+// Collection: voice_macros/{macroId} (ClinicalVoiceMacro)
+// Fields:
+//   - macro_id: string (required, == macroId, 1..128 chars, IMMUTABLE)
+//   - trigger_phrase: string (required, 1..128 chars)
+//   - label: string (required, 1..160 chars)
+//   - field_id: string (required, 1..128 chars)
+//   - text: string (required, 1..4000 chars)
+//   - laterality: 'left'|'right'|'bilateral'|'midline'|'unspecified' (required)
+//   - is_abnormal: bool (required)
+//   - modalities: list<string> (required, 1..10 items)
+//   - Read/Create/Update: any authenticated RadScribe role.
+//   - Delete: super_admin or demo_presenter.
+//
+// Collection: style_profiles/{profileId} (StyleProfile)
+// Fields:
+//   - profile_id: string (required, == profileId, 1..128 chars, IMMUTABLE)
+//   - radiologist_name: string (required, 1..120 chars)
+//   - modality: 'ALL'|'XR'|'CT'|'MRI'|'CT_CAP' (required)
+//   - unit_rule: 'mm_under_10_cm_over'|'always_mm'|'always_cm' (required)
+//   - impression_format: 'numbered'|'bulleted'|'prose' (required)
+//   - section_header_case: 'UPPER'|'Title' (required)
+//   - phrasing_rules: list<string> (optional, <= 20 items)
+//   - few_shot_examples: list<FewShotStyleExample> (optional, <= 10 items)
+//   - updated_at: timestamp | ISO-8601 string | null (optional)
+//   - Read/Create/Update: any authenticated RadScribe role.
+//   - Delete: super_admin or demo_presenter.
 //
 // Collection: audit_logs/{entryId} (CRITICAL APPEND-ONLY PROVENANCE LOG)
 // Fields (AuditLogEntry):
@@ -363,6 +417,14 @@ service cloud.firestore {
       return val in ['2x2', '1x2', '1x1'];
     }
 
+    function isValidLaterality(val) {
+      return val in ['left', 'right', 'bilateral', 'midline', 'unspecified'];
+    }
+
+    function isValidMonitorSelectionMode(val) {
+      return val in ['monitor_1', 'monitor_2', 'both'];
+    }
+
     // ========================================================================
     // Nested Value Object Validators
     // ========================================================================
@@ -459,6 +521,54 @@ service cloud.firestore {
              isBoundedString(regexMap.orientation, 1, 512);
     }
 
+    function isValidPriorStudySummary(ps) {
+      return ps is map &&
+             hasOnlyAllowedFields(ps, ['study_date', 'modality', 'summary', 'tracked_lesions']) &&
+             hasRequiredFields(ps, ['study_date', 'modality', 'summary']) &&
+             isBoundedString(ps.study_date, 1, 64) &&
+             isBoundedString(ps.modality, 1, 64) &&
+             isBoundedString(ps.summary, 0, 4000) &&
+             (!('tracked_lesions' in ps) ||
+              (ps.tracked_lesions is list && ps.tracked_lesions.size() <= 50));
+    }
+
+    function isValidPatientContext(ctx) {
+      return ctx is map &&
+             hasOnlyAllowedFields(ctx, [
+               'accession_number', 'patient_sex', 'patient_age',
+               'comparison_enabled', 'indication_override', 'prior_study'
+             ]) &&
+             hasRequiredFields(ctx, [
+               'accession_number', 'patient_sex', 'patient_age', 'comparison_enabled'
+             ]) &&
+             isBoundedString(ctx.accession_number, 0, 128) &&
+             ctx.patient_sex in ['M', 'F', 'U'] &&
+             ctx.patient_age is int && ctx.patient_age >= 0 && ctx.patient_age <= 120 &&
+             ctx.comparison_enabled is bool &&
+             isOptionalString(ctx, 'indication_override', 2000) &&
+             (!('prior_study' in ctx) || ctx.prior_study == null ||
+              isValidPriorStudySummary(ctx.prior_study));
+    }
+
+    function isValidLatencyMetrics(m) {
+      return m is map &&
+             hasOnlyAllowedFields(m, [
+               'vad_ms', 'stage1_asr_ms', 'stage2_router_ms', 'decisions_ms',
+               'safety_render_ms', 'total_e2e_ms', 'prompt_tokens',
+               'output_tokens', 'cached_tokens', 'model_used'
+             ]) &&
+             isOptionalNumber(m, 'vad_ms', 0.0, 600000.0) &&
+             isOptionalNumber(m, 'stage1_asr_ms', 0.0, 600000.0) &&
+             isOptionalNumber(m, 'stage2_router_ms', 0.0, 600000.0) &&
+             isOptionalNumber(m, 'decisions_ms', 0.0, 600000.0) &&
+             isOptionalNumber(m, 'safety_render_ms', 0.0, 600000.0) &&
+             isOptionalNumber(m, 'total_e2e_ms', 0.0, 600000.0) &&
+             isOptionalInt(m, 'prompt_tokens', 0, 10000000) &&
+             isOptionalInt(m, 'output_tokens', 0, 10000000) &&
+             isOptionalInt(m, 'cached_tokens', 0, 10000000) &&
+             isOptionalString(m, 'model_used', 128);
+    }
+
     // ========================================================================
     // Domain Validators (Mandatory on BOTH create AND update)
     // ========================================================================
@@ -466,7 +576,7 @@ service cloud.firestore {
     function isValidRuntimeFlags(data) {
       return hasOnlyAllowedFields(data, [
                'ai_enabled', 'ai_enabled_until', 'auto_shutoff_minutes',
-               'active_modality', 'updated_by', 'updated_at'
+               'cds_assist_enabled', 'active_modality', 'updated_by', 'updated_at'
              ]) &&
              hasRequiredFields(data, [
                'ai_enabled', 'auto_shutoff_minutes', 'active_modality', 'updated_by'
@@ -475,6 +585,7 @@ service cloud.firestore {
              data.auto_shutoff_minutes is int &&
              data.auto_shutoff_minutes >= 5 &&
              data.auto_shutoff_minutes <= 480 &&
+             (!('cds_assist_enabled' in data) || data.cds_assist_enabled is bool) &&
              isBoundedString(data.active_modality, 2, 64) &&
              isBoundedString(data.updated_by, 1, 128) &&
              data.updated_by == request.auth.uid &&
@@ -549,9 +660,10 @@ service cloud.firestore {
       return hasOnlyAllowedFields(data, [
                'event_id', 'schema_version', 'event_type', 'session_id',
                'workstation_id', 'sequence_num', 'client_ts_ms', 'server_ts_ms',
-               'marking_id', 'quadrant', 'primitive_type', 'measurement',
-               'user_label', 'hud', 'bbox_normalized', 'centroid_normalized',
-               'estimated_side', 'ocr_latency_ms', 'cited_in_report', 'linked_prior_id'
+               'marking_id', 'monitor_id', 'display_label', 'quadrant',
+               'primitive_type', 'measurement', 'user_label', 'hud',
+               'bbox_normalized', 'centroid_normalized', 'estimated_side',
+               'ocr_latency_ms', 'cited_in_report', 'linked_prior_id'
              ]) &&
              hasRequiredFields(data, [
                'event_id', 'schema_version', 'event_type', 'session_id',
@@ -569,6 +681,8 @@ service cloud.firestore {
              isOptionalInt(data, 'server_ts_ms', 0, 9999999999999) &&
              isBoundedString(data.marking_id, 1, 128) &&
              data.marking_id == markingId &&
+             isOptionalString(data, 'monitor_id', 64) &&
+             isOptionalString(data, 'display_label', 120) &&
              isValidQuadrant(data.quadrant) &&
              isValidPrimitiveType(data.primitive_type) &&
              (!('measurement' in data) || data.measurement == null || isValidMeasurementValue(data.measurement)) &&
@@ -753,7 +867,8 @@ service cloud.firestore {
       return hasOnlyAllowedFields(data, [
                'profile_id', 'vendor_name', 'layout_mode',
                'reference_width_px', 'reference_height_px', 'dpi_scale',
-               'window_title_regex', 'global_phi_redaction_rects', 'viewports'
+               'window_title_regex', 'monitor_selection_mode',
+               'global_phi_redaction_rects', 'viewports', 'monitors'
              ]) &&
              hasRequiredFields(data, [
                'profile_id', 'vendor_name', 'layout_mode',
@@ -771,9 +886,13 @@ service cloud.firestore {
              data.dpi_scale is number &&
              data.dpi_scale >= 0.5 && data.dpi_scale <= 4.0 &&
              isBoundedString(data.window_title_regex, 1, 512) &&
+             (!('monitor_selection_mode' in data) ||
+              isValidMonitorSelectionMode(data.monitor_selection_mode)) &&
              (!('global_phi_redaction_rects' in data) ||
               (data.global_phi_redaction_rects is list && data.global_phi_redaction_rects.size() <= 20)) &&
-             data.viewports is list && data.viewports.size() >= 1 && data.viewports.size() <= 16;
+             data.viewports is list && data.viewports.size() >= 1 && data.viewports.size() <= 16 &&
+             (!('monitors' in data) ||
+              (data.monitors is list && data.monitors.size() <= 8));
     }
 
     function isValidDemoCasePreset(data, caseId) {
@@ -855,6 +974,97 @@ service cloud.firestore {
              isOptionalString(data, 'page_context', 120) &&
              data.status in ['submitted', 'reviewed', 'planned'] &&
              isTimestampOrIsoString(data.created_at);
+    }
+
+    function isValidClinicalVoiceMacro(data, macroId) {
+      return hasOnlyAllowedFields(data, [
+               'macro_id', 'trigger_phrase', 'label', 'field_id',
+               'text', 'laterality', 'is_abnormal', 'modalities'
+             ]) &&
+             hasRequiredFields(data, [
+               'macro_id', 'trigger_phrase', 'label', 'field_id',
+               'text', 'laterality', 'is_abnormal', 'modalities'
+             ]) &&
+             isBoundedString(data.macro_id, 1, 128) &&
+             data.macro_id == macroId &&
+             isBoundedString(data.trigger_phrase, 1, 128) &&
+             isBoundedString(data.label, 1, 160) &&
+             isBoundedString(data.field_id, 1, 128) &&
+             isBoundedString(data.text, 1, 4000) &&
+             isValidLaterality(data.laterality) &&
+             data.is_abnormal is bool &&
+             data.modalities is list &&
+             data.modalities.size() >= 1 &&
+             data.modalities.size() <= 10;
+    }
+
+    function isValidStyleProfileData(data) {
+      return data is map &&
+             hasOnlyAllowedFields(data, [
+               'profile_id', 'radiologist_name', 'modality', 'unit_rule',
+               'impression_format', 'section_header_case',
+               'phrasing_rules', 'few_shot_examples', 'updated_at'
+             ]) &&
+             hasRequiredFields(data, [
+               'profile_id', 'radiologist_name', 'modality', 'unit_rule',
+               'impression_format', 'section_header_case'
+             ]) &&
+             isBoundedString(data.profile_id, 1, 128) &&
+             isBoundedString(data.radiologist_name, 1, 120) &&
+             data.modality in ['ALL', 'XR', 'CT', 'MRI', 'CT_CAP'] &&
+             data.unit_rule in ['mm_under_10_cm_over', 'always_mm', 'always_cm'] &&
+             data.impression_format in ['numbered', 'bulleted', 'prose'] &&
+             data.section_header_case in ['UPPER', 'Title'] &&
+             (!('phrasing_rules' in data) ||
+              (data.phrasing_rules is list && data.phrasing_rules.size() <= 20)) &&
+             (!('few_shot_examples' in data) ||
+              (data.few_shot_examples is list && data.few_shot_examples.size() <= 10)) &&
+             isOptionalTimestampOrIso(data, 'updated_at');
+    }
+
+    function isValidStyleProfile(data, profileId) {
+      return isValidStyleProfileData(data) &&
+             data.profile_id == profileId;
+    }
+
+    function isValidSessionDictationState(data, sessionId) {
+      return hasOnlyAllowedFields(data, [
+               'session_id', 'template_id', 'patient_context', 'style_profile',
+               'fields', 'utterances', 'safety_flags', 'guidelines',
+               'parity_issues', 'critical_comms', 'drafted_impression',
+               'undo_depth', 'last_metrics', 'active_monitors', 'updated_at'
+             ]) &&
+             hasRequiredFields(data, ['session_id', 'template_id']) &&
+             isBoundedString(data.session_id, 1, 128) &&
+             data.session_id == sessionId &&
+             isBoundedString(data.template_id, 1, 128) &&
+             (!('patient_context' in data) || isValidPatientContext(data.patient_context)) &&
+             (!('style_profile' in data) || isValidStyleProfileData(data.style_profile)) &&
+             (!('fields' in data) || (data.fields is map && data.fields.size() <= 50)) &&
+             (!('utterances' in data) || (data.utterances is list && data.utterances.size() <= 500)) &&
+             (!('safety_flags' in data) || (data.safety_flags is list && data.safety_flags.size() <= 200)) &&
+             (!('guidelines' in data) || (data.guidelines is list && data.guidelines.size() <= 100)) &&
+             (!('parity_issues' in data) || (data.parity_issues is list && data.parity_issues.size() <= 100)) &&
+             (!('critical_comms' in data) || (data.critical_comms is list && data.critical_comms.size() <= 100)) &&
+             isOptionalString(data, 'drafted_impression', 16000) &&
+             isOptionalInt(data, 'undo_depth', 0, 40) &&
+             (!('last_metrics' in data) || data.last_metrics == null ||
+              isValidLatencyMetrics(data.last_metrics)) &&
+             (!('active_monitors' in data) ||
+              (data.active_monitors is list && data.active_monitors.size() <= 8)) &&
+             isOptionalTimestampOrIso(data, 'updated_at');
+    }
+
+    function isValidDictationUndoStack(data) {
+      return hasOnlyAllowedFields(data, ['items']) &&
+             hasRequiredFields(data, ['items']) &&
+             data.items is list &&
+             data.items.size() <= 40;
+    }
+
+    function isValidDictationStateDoc(data, sessionId, docId) {
+      return (docId == 'current' && isValidSessionDictationState(data, sessionId)) ||
+             (docId == 'undo_stack' && isValidDictationUndoStack(data));
     }
 
     // ========================================================================
@@ -948,6 +1158,19 @@ service cloud.firestore {
                          isValidReportDocument(request.resource.data, sessionId, reportId);
         allow delete: if canAccessSession(sessionId);
       }
+
+      match /dictation_state/{docId} {
+        allow read: if canAccessSession(sessionId) &&
+                       docId in ['current', 'undo_stack'];
+        allow create: if canAccessSession(sessionId) &&
+                         docId in ['current', 'undo_stack'] &&
+                         isValidDictationStateDoc(request.resource.data, sessionId, docId);
+        allow update: if canAccessSession(sessionId) &&
+                         docId in ['current', 'undo_stack'] &&
+                         (docId != 'current' || areImmutableFieldsUnchanged(['session_id'])) &&
+                         isValidDictationStateDoc(request.resource.data, sessionId, docId);
+        allow delete: if isSuperAdmin();
+      }
     }
 
     // 4. Prior Study Markings (Human Verification Gate)
@@ -1030,7 +1253,28 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // 9. Default-Deny Catch-All (Blocks all unspecified paths & backend-only collections)
+    // 9. Clinical Voice Macros & Style Profiles (RadScribe v3.0.0)
+    match /voice_macros/{macroId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if hasAnyRadScribeRole() &&
+                       isValidClinicalVoiceMacro(request.resource.data, macroId);
+      allow update: if hasAnyRadScribeRole() &&
+                       areImmutableFieldsUnchanged(['macro_id']) &&
+                       isValidClinicalVoiceMacro(request.resource.data, macroId);
+      allow delete: if isAdminOrPresenter();
+    }
+
+    match /style_profiles/{profileId} {
+      allow read: if hasAnyRadScribeRole();
+      allow create: if hasAnyRadScribeRole() &&
+                       isValidStyleProfile(request.resource.data, profileId);
+      allow update: if hasAnyRadScribeRole() &&
+                       areImmutableFieldsUnchanged(['profile_id']) &&
+                       isValidStyleProfile(request.resource.data, profileId);
+      allow delete: if isAdminOrPresenter();
+    }
+
+    // 10. Default-Deny Catch-All (Blocks all unspecified paths & backend-only collections)
     match /{document=**} {
       allow read, write: if false;
     }

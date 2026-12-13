@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "FewShotStyleExample": {
+      "additionalProperties": false,
+      "properties": {
+        "narrative": {
+          "title": "Narrative",
+          "type": "string"
+        },
+        "field_id": {
+          "title": "Field Id",
+          "type": "string"
+        },
+        "formatted_value": {
+          "title": "Formatted Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "narrative",
+        "field_id",
+        "formatted_value"
+      ],
+      "title": "FewShotStyleExample",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "profile_id": {
+      "title": "Profile Id",
+      "type": "string"
+    },
+    "radiologist_name": {
+      "default": "Attending Radiologist",
+      "title": "Radiologist Name",
+      "type": "string"
+    },
+    "modality": {
+      "default": "ALL",
+      "enum": [
+        "ALL",
+        "XR",
+        "CT",
+        "MRI",
+        "CT_CAP"
+      ],
+      "title": "Modality",
+      "type": "string"
+    },
+    "unit_rule": {
+      "default": "mm_under_10_cm_over",
+      "enum": [
+        "mm_under_10_cm_over",
+        "always_mm",
+        "always_cm"
+      ],
+      "title": "Unit Rule",
+      "type": "string"
+    },
+    "impression_format": {
+      "default": "numbered",
+      "enum": [
+        "numbered",
+        "bulleted",
+        "prose"
+      ],
+      "title": "Impression Format",
+      "type": "string"
+    },
+    "section_header_case": {
+      "default": "UPPER",
+      "enum": [
+        "UPPER",
+        "Title"
+      ],
+      "title": "Section Header Case",
+      "type": "string"
+    },
+    "phrasing_rules": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Phrasing Rules",
+      "type": "array"
+    },
+    "few_shot_examples": {
+      "items": {
+        "$ref": "#/$defs/FewShotStyleExample"
+      },
+      "title": "Few Shot Examples",
+      "type": "array"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated At"
+    }
+  },
+  "title": "StyleProfile",
+  "type": "object"
+}

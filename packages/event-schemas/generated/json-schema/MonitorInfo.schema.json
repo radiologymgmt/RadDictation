@@ -1,0 +1,62 @@
+{
+  "additionalProperties": false,
+  "description": "Physical diagnostic monitor metadata reported by the workstation agent.",
+  "properties": {
+    "monitor_id": {
+      "description": "Logical ID (e.g. monitor_1, monitor_2).",
+      "minLength": 1,
+      "title": "Monitor Id",
+      "type": "string"
+    },
+    "os_index": {
+      "default": 1,
+      "minimum": 0,
+      "title": "Os Index",
+      "type": "integer"
+    },
+    "label": {
+      "default": "Display 1",
+      "title": "Label",
+      "type": "string"
+    },
+    "left": {
+      "default": 0,
+      "title": "Left",
+      "type": "integer"
+    },
+    "top": {
+      "default": 0,
+      "title": "Top",
+      "type": "integer"
+    },
+    "width": {
+      "default": 1920,
+      "minimum": 320,
+      "title": "Width",
+      "type": "integer"
+    },
+    "height": {
+      "default": 1080,
+      "minimum": 240,
+      "title": "Height",
+      "type": "integer"
+    },
+    "dpi_scale": {
+      "default": 1.0,
+      "maximum": 4.0,
+      "minimum": 0.5,
+      "title": "Dpi Scale",
+      "type": "number"
+    },
+    "is_primary": {
+      "default": false,
+      "title": "Is Primary",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "monitor_id"
+  ],
+  "title": "MonitorInfo",
+  "type": "object"
+}

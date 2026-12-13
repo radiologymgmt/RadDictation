@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "Laterality": {
+      "enum": [
+        "left",
+        "right",
+        "bilateral",
+        "midline",
+        "unspecified"
+      ],
+      "title": "Laterality",
+      "type": "string"
+    },
+    "SafetyFlagCode": {
+      "enum": [
+        "LATERALITY_CONFLICT",
+        "MEASUREMENT_UNGROUNDED",
+        "ACR_CRITICAL_FINDING",
+        "PLAUSIBILITY_WARNING"
+      ],
+      "title": "SafetyFlagCode",
+      "type": "string"
+    },
+    "SafetySeverity": {
+      "enum": [
+        "warning",
+        "critical"
+      ],
+      "title": "SafetySeverity",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "flag_id": {
+      "title": "Flag Id",
+      "type": "string"
+    },
+    "code": {
+      "$ref": "#/$defs/SafetyFlagCode"
+    },
+    "severity": {
+      "$ref": "#/$defs/SafetySeverity",
+      "default": "warning"
+    },
+    "field_id": {
+      "title": "Field Id",
+      "type": "string"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "spoken_laterality": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Laterality"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "target_laterality": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Laterality"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "decision_probability": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Probability"
+    },
+    "resolved": {
+      "default": false,
+      "title": "Resolved",
+      "type": "boolean"
+    },
+    "resolution_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "confirm",
+            "swap_side",
+            "dismiss",
+            "comm_logged"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resolution Action"
+    }
+  },
+  "required": [
+    "code",
+    "field_id",
+    "message"
+  ],
+  "title": "SafetyFlag",
+  "type": "object"
+}

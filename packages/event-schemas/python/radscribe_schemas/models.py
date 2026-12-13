@@ -15,11 +15,16 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .envelope import EventEnvelope, generate_uuidv7
 from .enums import (
     AnatomyPlane,
+    CriticalCommMethod,
+    DeltaOpAction,
     EstimatedSide,
     ExtractionMethod,
+    Laterality,
     LayoutMode,
     MarkingEventType,
     MeasurementUnit,
+    MonitorSelectionMode,
+    ParityIssueCode,
     PrimitiveType,
     PriorEventType,
     QAEventType,
@@ -27,6 +32,8 @@ from .enums import (
     QARuleType,
     QASeverity,
     QuadrantId,
+    SafetyFlagCode,
+    SafetySeverity,
     SessionStatus,
     StudyContext,
     UserRole,
@@ -96,6 +103,8 @@ class MarkingEvent(EventEnvelope):
 
     event_type: MarkingEventType = Field(default=MarkingEventType.CREATED)
     marking_id: str = Field(default_factory=generate_uuidv7)
+    monitor_id: Optional[str] = Field(default=None, description="Diagnostic monitor identifier (e.g. monitor_1, monitor_2).")
+    display_label: Optional[str] = Field(default=None, description="Human-readable monitor label.")
     quadrant: QuadrantId = Field(default=QuadrantId.TOP_LEFT)
     primitive_type: PrimitiveType = Field(default=PrimitiveType.LINEAR_CALIPER)
     measurement: Optional[MeasurementValue] = Field(default=None)
@@ -201,6 +210,10 @@ class RuntimeFlags(BaseModel):
         description="Explicit UTC expiration timestamp. Backend fails closed when now >= ai_enabled_until.",
     )
     auto_shutoff_minutes: int = Field(default=60, ge=5, le=480)
+    cds_assist_enabled: bool = Field(
+        default=False,
+        description="Opt-in toggle for human-reviewed CDS-assist helpers (AI Impression draft, ACR/Fleischner cards, critical triage).",
+    )
     active_modality: str = Field(default="CT_CAP")
     updated_by: str = Field(default="system_seed")
     updated_at: Optional[datetime] = Field(default=None)
@@ -279,8 +292,38 @@ class ViewportCalibration(BaseModel):
     phi_redaction_rects: list[NormalizedRect] = Field(default_factory=list)
 
 
+class MonitorInfo(BaseModel):
+    """Physical diagnostic monitor metadata reported by the workstation agent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    monitor_id: str = Field(..., min_length=1, description="Logical ID (e.g. monitor_1, monitor_2).")
+    os_index: int = Field(default=1, ge=0)
+    label: str = Field(default="Display 1")
+    left: int = 0
+    top: int = 0
+    width: int = Field(default=1920, ge=320)
+    height: int = Field(default=1080, ge=240)
+    dpi_scale: float = Field(default=1.0, ge=0.5, le=4.0)
+    is_primary: bool = False
+
+
+class MonitorCalibration(BaseModel):
+    """Independent per-monitor normalized (0.0-1.0) layout and PHI masks for dual-monitor setups."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    monitor_id: str = Field(..., min_length=1)
+    label: str = Field(default="Monitor 1")
+    layout_mode: LayoutMode = Field(default=LayoutMode.GRID_2X2)
+    study_context_hint: StudyContext = Field(default=StudyContext.CURRENT)
+    dpi_scale: float = Field(default=1.0, ge=0.5, le=4.0)
+    global_phi_redaction_rects: list[NormalizedRect] = Field(default_factory=list)
+    viewports: list[ViewportCalibration] = Field(..., min_length=1)
+
+
 class CalibrationProfile(BaseModel):
-    """Window-relative normalized (0.0-1.0) PACS calibration profile, DPI-aware."""
+    """Window-relative normalized (0.0-1.0) PACS calibration profile, DPI-aware, single or dual monitor."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -291,8 +334,10 @@ class CalibrationProfile(BaseModel):
     reference_height_px: int = Field(default=1080, ge=240)
     dpi_scale: float = Field(default=1.0, ge=0.5, le=4.0)
     window_title_regex: str = Field(default=r"RadScribe Mock PACS|Sectra|Visage|Horos")
+    monitor_selection_mode: MonitorSelectionMode = Field(default=MonitorSelectionMode.BOTH)
     global_phi_redaction_rects: list[NormalizedRect] = Field(default_factory=list)
     viewports: list[ViewportCalibration] = Field(..., min_length=1)
+    monitors: list[MonitorCalibration] = Field(default_factory=list)
 
 
 class RadiologistPreferences(BaseModel):
@@ -375,6 +420,7 @@ class MeasurementTokenNode(BaseModel):
     display_text: str
     series_number: Optional[int] = None
     image_number: Optional[int] = None
+    monitor_id: Optional[str] = None
     quadrant: QuadrantId = QuadrantId.TOP_LEFT
     citation_text: str
     delta_summary: Optional[str] = None
@@ -486,3 +532,220 @@ class SuggestionRecord(BaseModel):
     page_context: Optional[str] = Field(default=None, max_length=120)
     status: Literal["submitted", "reviewed", "planned"] = "submitted"
     created_at: Optional[datetime] = None
+
+
+class DeltaMeasurement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    value: float
+    unit: Literal["mm", "cm", "HU", "%"]
+    dimension_label: Optional[str] = None
+
+
+class DeltaOp(BaseModel):
+    """Compact structured patch routed from free-speech dictation to a template field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    op_id: str = Field(default_factory=generate_uuidv7)
+    action: DeltaOpAction = Field(default=DeltaOpAction.UPSERT)
+    field_id: str = Field(..., min_length=1)
+    value: str = Field(default="")
+    laterality: Laterality = Field(default=Laterality.UNSPECIFIED)
+    measurements: list[DeltaMeasurement] = Field(default_factory=list)
+    is_negated: bool = False
+    target_op_id: Optional[str] = None
+    acr_critical_cue: Optional[str] = None
+
+
+class FieldState(BaseModel):
+    """Structured state for a single template section with utterance provenance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field_id: str
+    text: str
+    is_abnormal: bool = False
+    is_modified: bool = False
+    laterality: Laterality = Field(default=Laterality.UNSPECIFIED)
+    measurements: list[DeltaMeasurement] = Field(default_factory=list)
+    source_utterance_ids: list[str] = Field(default_factory=list)
+
+
+class TranscriptUtterance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    utterance_id: str = Field(default_factory=generate_uuidv7)
+    text: str
+    timestamp_ms: int
+    source: Literal["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert"] = "text_input"
+    is_fast_command: bool = False
+    command_action: Optional[str] = None
+    total_ms: float = Field(default=0.0, ge=0.0)
+
+
+class TrackedPriorLesion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lesion_id: str
+    label: str
+    field_id: str
+    size_mm: float = Field(default=0.0, ge=0.0)
+    laterality: Laterality = Field(default=Laterality.UNSPECIFIED)
+    prior_marking_id: Optional[str] = None
+
+
+class PriorStudySummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    study_date: str
+    modality: str
+    summary: str
+    tracked_lesions: list[TrackedPriorLesion] = Field(default_factory=list)
+
+
+class PatientContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    accession_number: str = "RAD-2026-10482"
+    patient_sex: Literal["M", "F", "U"] = "F"
+    patient_age: int = Field(default=58, ge=0, le=120)
+    comparison_enabled: bool = True
+    indication_override: Optional[str] = None
+    prior_study: Optional[PriorStudySummary] = None
+
+
+class ExamScheduleItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schedule_id: str
+    scheduled_time: str
+    accession_number: str
+    patient_label: str
+    patient_sex: Literal["M", "F", "U"] = "U"
+    patient_age: int = Field(default=50, ge=0, le=120)
+    modality: str
+    exam_name: str
+    template_id: str
+    indication: str
+    prior_date: Optional[str] = None
+    prior_summary: Optional[str] = None
+
+
+class ClinicalVoiceMacro(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    macro_id: str = Field(default_factory=generate_uuidv7)
+    trigger_phrase: str = Field(..., min_length=1)
+    label: str = Field(..., min_length=1)
+    field_id: str = Field(..., min_length=1)
+    text: str = Field(..., min_length=1)
+    laterality: Laterality = Field(default=Laterality.UNSPECIFIED)
+    is_abnormal: bool = True
+    modalities: list[str] = Field(default_factory=lambda: ["CT_CAP", "CT", "MRI", "XR"])
+
+
+class FewShotStyleExample(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    narrative: str
+    field_id: str
+    formatted_value: str
+
+
+class StyleProfile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    profile_id: str = Field(default_factory=generate_uuidv7)
+    radiologist_name: str = "Attending Radiologist"
+    modality: Literal["ALL", "XR", "CT", "MRI", "CT_CAP"] = "ALL"
+    unit_rule: Literal["mm_under_10_cm_over", "always_mm", "always_cm"] = "mm_under_10_cm_over"
+    impression_format: Literal["numbered", "bulleted", "prose"] = "numbered"
+    section_header_case: Literal["UPPER", "Title"] = "UPPER"
+    phrasing_rules: list[str] = Field(default_factory=list)
+    few_shot_examples: list[FewShotStyleExample] = Field(default_factory=list)
+    updated_at: Optional[datetime] = None
+
+
+class SafetyFlag(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    flag_id: str = Field(default_factory=generate_uuidv7)
+    code: SafetyFlagCode
+    severity: SafetySeverity = Field(default=SafetySeverity.WARNING)
+    field_id: str
+    message: str
+    spoken_laterality: Optional[Laterality] = None
+    target_laterality: Optional[Laterality] = None
+    decision_probability: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    resolved: bool = False
+    resolution_action: Optional[Literal["confirm", "swap_side", "dismiss", "comm_logged"]] = None
+
+
+class GuidelineRecommendation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    guideline_id: str
+    guideline_name: str
+    citation_source: str
+    trigger_field_id: str
+    trigger_finding: str
+    recommendation_text: str
+    applied: bool = False
+
+
+class ParityIssue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    issue_id: str
+    code: ParityIssueCode
+    severity: SafetySeverity = Field(default=SafetySeverity.WARNING)
+    field_id: Optional[str] = None
+    message: str
+
+
+class CriticalCommunicationLog(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    log_id: str = Field(default_factory=generate_uuidv7)
+    communicated_to: str = Field(..., min_length=1)
+    method: CriticalCommMethod = Field(default=CriticalCommMethod.PHONE)
+    timestamp_iso: str
+    finding_summary: str
+
+
+class LatencyMetrics(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vad_ms: float = 0.0
+    stage1_asr_ms: float = 0.0
+    stage2_router_ms: float = 0.0
+    decisions_ms: float = 0.0
+    safety_render_ms: float = 0.0
+    total_e2e_ms: float = 0.0
+    prompt_tokens: int = 0
+    output_tokens: int = 0
+    cached_tokens: int = 0
+    model_used: str = "deterministic"
+
+
+class SessionDictationState(BaseModel):
+    """Persistent Firestore-backed structured dictation state for a reading session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str
+    template_id: str = "ct_cap_default"
+    patient_context: PatientContext = Field(default_factory=PatientContext)
+    style_profile: StyleProfile = Field(default_factory=StyleProfile)
+    fields: dict[str, FieldState] = Field(default_factory=dict)
+    utterances: list[TranscriptUtterance] = Field(default_factory=list)
+    safety_flags: list[SafetyFlag] = Field(default_factory=list)
+    guidelines: list[GuidelineRecommendation] = Field(default_factory=list)
+    parity_issues: list[ParityIssue] = Field(default_factory=list)
+    critical_comms: list[CriticalCommunicationLog] = Field(default_factory=list)
+    drafted_impression: Optional[str] = None
+    undo_depth: int = 0
+    last_metrics: Optional[LatencyMetrics] = None
+    active_monitors: list[str] = Field(default_factory=lambda: ["monitor_1", "monitor_2"])
+    updated_at: Optional[datetime] = None

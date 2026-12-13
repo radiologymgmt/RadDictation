@@ -24,6 +24,12 @@ class Settings:
         default_factory=lambda: os.getenv("USE_MOCK_AI_ADAPTERS", "true").lower() == "true"
     )
     vertex_ai_model: str = field(default_factory=lambda: os.getenv("VERTEX_AI_MODEL", "gemini-2.5-flash"))
+    vertex_fallback_model: str = field(
+        default_factory=lambda: os.getenv("VERTEX_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+    )
+    enable_cloud_dlp: bool = field(
+        default_factory=lambda: os.getenv("ENABLE_CLOUD_DLP", "false").lower() == "true"
+    )
     stt_v2_location: str = field(default_factory=lambda: os.getenv("STT_V2_LOCATION", "us-central1"))
     stt_v2_model: str = field(default_factory=lambda: os.getenv("STT_V2_MODEL", "chirp_2"))
     device_token_secret: str = field(

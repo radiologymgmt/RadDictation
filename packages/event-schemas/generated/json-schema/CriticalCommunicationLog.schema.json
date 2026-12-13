@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "CriticalCommMethod": {
+      "enum": [
+        "Phone",
+        "Secure Chat",
+        "In Person"
+      ],
+      "title": "CriticalCommMethod",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "log_id": {
+      "title": "Log Id",
+      "type": "string"
+    },
+    "communicated_to": {
+      "minLength": 1,
+      "title": "Communicated To",
+      "type": "string"
+    },
+    "method": {
+      "$ref": "#/$defs/CriticalCommMethod",
+      "default": "Phone"
+    },
+    "timestamp_iso": {
+      "title": "Timestamp Iso",
+      "type": "string"
+    },
+    "finding_summary": {
+      "title": "Finding Summary",
+      "type": "string"
+    }
+  },
+  "required": [
+    "communicated_to",
+    "timestamp_iso",
+    "finding_summary"
+  ],
+  "title": "CriticalCommunicationLog",
+  "type": "object"
+}

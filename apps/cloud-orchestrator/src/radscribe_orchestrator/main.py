@@ -11,17 +11,21 @@ Enforces:
 from __future__ import annotations
 
 import base64
+import json
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from radscribe_schemas import (
     AuditLogEntry,
     CalibrationProfile,
+    ClinicalVoiceMacro,
+    DeltaOp,
     DemoCasePreset,
     DictationTranscriptEvent,
+    ExamScheduleItem,
     LongitudinalDelta,
     MarkingEvent,
     ModalityConfig,
@@ -35,6 +39,7 @@ from radscribe_schemas import (
     ReportTemplate,
     RuntimeFlags,
     Session,
+    StyleProfile,
     SuggestionRecord,
     UserProfile,
     UserRole,
@@ -48,6 +53,14 @@ from .auth.security import (
     make_auth_dependency,
     require_roles,
 )
+from .clinical.delta_router import extract_style_profile_from_scrubbed
+from .clinical.interop import (
+    deidentify_prior_reports_in_memory,
+    serialize_fhir_diagnostic_report,
+    serialize_hl7_oru_r01,
+)
+from .clinical.session_engine import DictationSessionEngine
+from .clinical.templates import CLINICAL_TEMPLATES, get_clinical_template
 from .config.ai_guard import RuntimeFlagsGuard
 from .dictation.provider import (
     CloudSTTV2Provider,
@@ -73,7 +86,32 @@ class RuntimeFlagsUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ai_enabled: bool
     auto_shutoff_minutes: Optional[int] = Field(default=None, ge=5, le=480)
+    cds_assist_enabled: Optional[bool] = None
     active_modality: Optional[str] = None
+
+
+class TemplateRemapRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sessionId: str
+    targetTemplateId: str
+
+
+class ProfilerDeidentifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rawText: str
+
+
+class ProfilerExtractRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    radiologistName: str = "Attending Radiologist"
+    modality: str = "ALL"
+    scrubbedReports: list[str] = Field(default_factory=list)
+
+
+class InteropExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sessionId: str
+    accessionNumber: Optional[str] = None
 
 
 class PairingCreateRequest(BaseModel):
@@ -194,8 +232,14 @@ def create_app(
 
     app = FastAPI(
         title="RadScribe Cloud Orchestrator",
-        version="2.0.0",
-        description="Strictly Non-SaMD Radiology Workflow & Transcription Orchestrator",
+        version="3.0.0",
+        description="Unified Clinical Dictation, Dual-Monitor PACS Scribe & Interoperability Orchestrator",
+    )
+    dictation_engine = DictationSessionEngine(
+        store=store,
+        ai_guard=ai_guard,
+        stt_provider=stt_provider,
+        settings=cfg,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -267,6 +311,7 @@ def create_app(
         updated = ai_guard.update_flags(
             ai_enabled=payload.ai_enabled,
             auto_shutoff_minutes=payload.auto_shutoff_minutes,
+            cds_assist_enabled=payload.cds_assist_enabled,
             active_modality=payload.active_modality,
             actor_user_id=principal.user_id,
             actor_roles=list(principal.roles),
@@ -801,6 +846,269 @@ def create_app(
             details={"suggestion_id": saved.suggestion_id, "category": saved.category, "title": saved.title},
         )
         return saved.model_dump(mode="json")
+
+    # --- Unified Structured Dictation, Profiler, Macros & Interop (v3.0) ---
+    @app.get("/api/v1/clinical/templates")
+    def list_clinical_templates(principal: AuthenticatedPrincipal = Depends(any_clinician)) -> list[dict[str, Any]]:
+        return [
+            {
+                "template_id": t.template_id,
+                "name": t.name,
+                "modality": t.modality,
+                "loinc_code": t.loinc_code,
+                "indication_default": t.indication_default,
+                "technique_default": t.technique_default,
+                "fields": [
+                    {
+                        "field_id": f.field_id,
+                        "label": f.label,
+                        "default_normal": f.default_normal,
+                        "anatomy_side": f.anatomy_side.value,
+                    }
+                    for f in t.fields
+                ],
+            }
+            for t in CLINICAL_TEMPLATES
+        ]
+
+    @app.post("/api/v1/dictation/remap")
+    def preview_template_remap(
+        payload: TemplateRemapRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        ops, latency_ms = dictation_engine.preview_template_remap(payload.sessionId, payload.targetTemplateId)
+        return {"ops": [o.model_dump(mode="json") for o in ops], "latencyMs": latency_ms}
+
+    @app.get("/api/v1/macros")
+    def list_voice_macros(principal: AuthenticatedPrincipal = Depends(any_clinician)) -> list[dict[str, Any]]:
+        return [m.model_dump(mode="json") for m in store.list_voice_macros()]
+
+    @app.post("/api/v1/macros")
+    def upsert_voice_macro(
+        macro: ClinicalVoiceMacro,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        saved = store.upsert_voice_macro(macro)
+        _audit(principal, "macro.upserted", details={"macro_id": saved.macro_id, "trigger": saved.trigger_phrase})
+        return saved.model_dump(mode="json")
+
+    @app.get("/api/v1/style-profiles")
+    def list_style_profiles(principal: AuthenticatedPrincipal = Depends(any_clinician)) -> list[dict[str, Any]]:
+        return [p.model_dump(mode="json") for p in store.list_style_profiles()]
+
+    @app.post("/api/v1/profiler/deidentify")
+    def profiler_deidentify(
+        payload: ProfilerDeidentifyRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        res = deidentify_prior_reports_in_memory(
+            raw_text=payload.rawText,
+            gcp_project_id=cfg.gcp_project_id,
+            gcp_region=cfg.gcp_region,
+            use_cloud_dlp=cfg.enable_cloud_dlp and not cfg.use_mock_ai_adapters,
+        )
+        _audit(
+            principal,
+            "profiler.deidentified",
+            details={"doc_count": res["original_count"], "provider": res["provider"]},
+        )
+        return res
+
+    @app.post("/api/v1/profiler/extract")
+    def profiler_extract(
+        payload: ProfilerExtractRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        profile, latency_ms, model_used = extract_style_profile_from_scrubbed(
+            radiologist_name=payload.radiologistName,
+            modality=payload.modality,
+            scrubbed_reports=payload.scrubbedReports,
+            guard=ai_guard,
+            store=store,
+            project_id=cfg.gcp_project_id,
+            region=cfg.gcp_region,
+            primary_model=cfg.vertex_ai_model,
+            fallback_model=cfg.vertex_fallback_model,
+            use_mock=cfg.use_mock_ai_adapters,
+        )
+        store.upsert_style_profile(profile)
+        _audit(
+            principal,
+            "profiler.extracted",
+            details={"profile_id": profile.profile_id, "model_used": model_used, "latency_ms": latency_ms},
+        )
+        return {"profile": profile.model_dump(mode="json"), "latencyMs": latency_ms, "modelUsed": model_used}
+
+    @app.post("/api/v1/export/hl7")
+    def export_hl7_oru(
+        payload: InteropExportRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        state = dictation_engine.get_or_create_state(payload.sessionId)
+        tpl = get_clinical_template(state.template_id)
+        hl7 = serialize_hl7_oru_r01(
+            template=tpl,
+            fields=state.fields,
+            style_profile=state.style_profile,
+            patient_context=state.patient_context,
+            critical_comms=state.critical_comms,
+            accession_override=payload.accessionNumber,
+        )
+        _audit(principal, "interop.hl7_exported", session_id=payload.sessionId, details={"template_id": tpl.template_id})
+        return {"hl7": hl7}
+
+    @app.post("/api/v1/export/fhir")
+    def export_fhir_report(
+        payload: InteropExportRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        state = dictation_engine.get_or_create_state(payload.sessionId)
+        tpl = get_clinical_template(state.template_id)
+        fhir = serialize_fhir_diagnostic_report(
+            template=tpl,
+            fields=state.fields,
+            style_profile=state.style_profile,
+            patient_context=state.patient_context,
+            critical_comms=state.critical_comms,
+        )
+        _audit(principal, "interop.fhir_exported", session_id=payload.sessionId, details={"template_id": tpl.template_id})
+        return {"fhir": fhir}
+
+    @app.websocket("/ws/dictation")
+    async def dictation_websocket(websocket: WebSocket) -> None:
+        await websocket.accept()
+        active_session_id = "demo_session_01"
+        pcm_buffer = bytearray()
+
+        try:
+            while True:
+                msg = await websocket.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+
+                if msg.get("bytes") is not None:
+                    chunk = msg["bytes"]
+                    # Strip 4-byte uint32 little-endian sequence prefix if present (from pcmCapture client)
+                    if len(chunk) > 4 and len(chunk) % 2 == 0:
+                        pcm_buffer.extend(chunk[4:])
+                    else:
+                        pcm_buffer.extend(chunk)
+                    continue
+
+                raw_text = msg.get("text")
+                if not raw_text:
+                    continue
+
+                try:
+                    data = json.loads(raw_text)
+                except Exception:
+                    await websocket.send_json({"type": "error", "message": "Invalid JSON frame"})
+                    continue
+
+                mtype = str(data.get("type", ""))
+                if mtype == "init_session":
+                    active_session_id = str(data.get("sessionId") or active_session_id)
+                    tpl_id = str(data.get("templateId") or "ct_cap_default")
+                    state = dictation_engine.get_or_create_state(active_session_id, template_id=tpl_id)
+                    if isinstance(data.get("styleProfile"), dict):
+                        try:
+                            prof = StyleProfile.model_validate(data["styleProfile"])
+                            state = dictation_engine.update_style_profile(active_session_id, prof)
+                        except Exception:
+                            pass
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "clear_audio_buffer":
+                    pcm_buffer.clear()
+                elif mtype == "commit_audio":
+                    vad_ms = float(data.get("vadMs") or 0.0)
+                    raw_pcm = bytes(pcm_buffer)
+                    pcm_buffer.clear()
+                    if not raw_pcm:
+                        continue
+                    state, notice = dictation_engine.process_pcm_audio(
+                        session_id=active_session_id,
+                        pcm_bytes=raw_pcm,
+                        vad_ms=vad_ms,
+                    )
+                    if notice:
+                        await websocket.send_json({"type": "error", "message": notice})
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "utterance_text":
+                    state = dictation_engine.process_text_utterance(
+                        session_id=active_session_id,
+                        text=str(data.get("text") or ""),
+                        source=str(data.get("source") or "text_input"),
+                    )
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "undo_last":
+                    state = dictation_engine.undo_last(active_session_id)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "reset_session":
+                    tpl_id = str(data.get("templateId") or "ct_cap_default")
+                    state = dictation_engine.reset_session(active_session_id, tpl_id)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "apply_remapped_template":
+                    tpl_id = str(data.get("templateId") or "ct_cap_default")
+                    ops = [DeltaOp.model_validate(o) for o in (data.get("ops") or []) if isinstance(o, dict)]
+                    state = dictation_engine.apply_remapped_template(active_session_id, tpl_id, ops)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "update_field_manual":
+                    state = dictation_engine.manual_field_edit(
+                        active_session_id, str(data.get("fieldId") or ""), str(data.get("text") or "")
+                    )
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "resolve_flag":
+                    state = dictation_engine.resolve_safety_flag(
+                        active_session_id, str(data.get("flagId") or ""), str(data.get("action") or "confirm")
+                    )
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "draft_impression":
+                    state = dictation_engine.draft_impression(active_session_id)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "apply_drafted_impression":
+                    state = dictation_engine.apply_drafted_impression(active_session_id, str(data.get("text") or ""))
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "dismiss_drafted_impression":
+                    state = dictation_engine.dismiss_drafted_impression(active_session_id)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "insert_guideline":
+                    state = dictation_engine.insert_guideline(active_session_id, str(data.get("guidelineId") or ""))
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "log_critical_comm":
+                    state = dictation_engine.log_critical_comm(
+                        active_session_id,
+                        str(data.get("communicatedTo") or "Ordering Physician"),
+                        str(data.get("method") or "Phone"),
+                    )
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "apply_macro":
+                    state = dictation_engine.apply_macro(active_session_id, str(data.get("macroId") or ""))
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "add_custom_macro":
+                    macro = ClinicalVoiceMacro.model_validate(data.get("macro"))
+                    state = dictation_engine.add_custom_macro(active_session_id, macro)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "compare_prior_lesion":
+                    state = dictation_engine.compare_prior_lesion(active_session_id, data.get("lesionId"))
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "update_patient_context":
+                    patch = data.get("patch") if isinstance(data.get("patch"), dict) else {}
+                    state = dictation_engine.update_patient_context(active_session_id, patch)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "select_schedule_exam":
+                    exam = ExamScheduleItem.model_validate(data.get("exam"))
+                    state = dictation_engine.select_schedule_exam(active_session_id, exam)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "update_style_profile":
+                    prof = StyleProfile.model_validate(data.get("styleProfile"))
+                    state = dictation_engine.update_style_profile(active_session_id, prof)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "update_active_monitors":
+                    mons = [str(x) for x in (data.get("activeMonitors") or ["monitor_1", "monitor_2"])]
+                    state = dictation_engine.update_active_monitors(active_session_id, mons)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+        except WebSocketDisconnect:
+            return
 
     return app
 

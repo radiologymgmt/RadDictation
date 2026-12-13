@@ -188,3 +188,83 @@ def test_golden_image_ocr_accuracy_and_under_150ms_p95_latency() -> None:
     median_ms = statistics.median(latencies_ms)
     print(f"Golden OCR benchmark (n={len(latencies_ms)}): median={median_ms:.1f}ms, P95={p95_ms:.1f}ms")
     assert p95_ms < 150.0, f"P95 latency {p95_ms:.1f}ms exceeded 150ms SLA"
+
+
+def test_dual_monitor_enumeration_selection_and_per_monitor_calibration() -> None:
+    """Verify Monitor 1, Monitor 2, and Both Monitors selection + independent per-monitor calibration."""
+    from radscribe_agent.capture.screen import resolve_active_monitor_ids
+    from radscribe_agent.transport.streamer import DualPathStreamer
+    from radscribe_schemas import MonitorCalibration, MonitorSelectionMode
+
+    base = load_calibration_profile(ROOT / "seeds" / "calibration_mock_pacs_2x2.json")
+    dual_profile = base.model_copy(
+        update={
+            "monitor_selection_mode": MonitorSelectionMode.BOTH,
+            "monitors": [
+                MonitorCalibration(
+                    monitor_id="monitor_1",
+                    label="Monitor 1 — Left Diagnostic",
+                    layout_mode=base.layout_mode,
+                    study_context_hint=StudyContext.CURRENT,
+                    dpi_scale=1.0,
+                    global_phi_redaction_rects=base.global_phi_redaction_rects,
+                    viewports=base.viewports,
+                ),
+                MonitorCalibration(
+                    monitor_id="monitor_2",
+                    label="Monitor 2 — Right Comparison",
+                    layout_mode=base.layout_mode,
+                    study_context_hint=StudyContext.PRIOR,
+                    dpi_scale=1.25,
+                    global_phi_redaction_rects=base.global_phi_redaction_rects,
+                    viewports=base.viewports,
+                ),
+            ],
+        }
+    )
+
+    m1_before = _render_synthetic_2x2_frame(study_label="CURRENT 2026-12-10")
+    m1_after = _render_synthetic_2x2_frame(caliper_text="14.2 mm", study_label="CURRENT 2026-12-10")
+    m2_before = _render_synthetic_2x2_frame(study_label="2025-11-02")
+    m2_after = _render_synthetic_2x2_frame(caliper_text="11.0 mm", study_label="2025-11-02")
+
+    capturer = ReplayCapturer(frames=[m1_before, m1_after], secondary_frames=[m2_before, m2_after])
+    monitors = capturer.list_monitors()
+    assert [m.monitor_id for m in monitors] == ["monitor_1", "monitor_2"]
+    assert resolve_active_monitor_ids(monitors, MonitorSelectionMode.MONITOR_1) == ["monitor_1"]
+    assert resolve_active_monitor_ids(monitors, MonitorSelectionMode.MONITOR_2) == ["monitor_2"]
+    assert resolve_active_monitor_ids(monitors, MonitorSelectionMode.BOTH) == ["monitor_1", "monitor_2"]
+
+    streamer = DualPathStreamer(monitors=monitors, selection_mode=MonitorSelectionMode.BOTH)
+    assert streamer.active_monitors == ["monitor_1", "monitor_2"]
+    assert streamer.set_monitor_selection(MonitorSelectionMode.MONITOR_2) == ["monitor_2"]
+    assert streamer.set_monitor_selection(MonitorSelectionMode.MONITOR_1) == ["monitor_1"]
+    assert streamer.set_monitor_selection(MonitorSelectionMode.BOTH) == ["monitor_1", "monitor_2"]
+
+    pipeline = MarkingCapturePipeline(profile=dual_profile, ocr_engine=PixelTemplateOCREngine())
+    ev_m1 = pipeline.process_frame_pair(
+        before_frame_rgb=m1_before,
+        after_frame_rgb=m1_after,
+        quadrant_id=QuadrantId.TOP_LEFT,
+        session_id="sess_dual",
+        workstation_id="ws_dual",
+        sequence_num=1,
+        monitor_id="monitor_1",
+    )
+    ev_m2 = pipeline.process_frame_pair(
+        before_frame_rgb=m2_before,
+        after_frame_rgb=m2_after,
+        quadrant_id=QuadrantId.TOP_LEFT,
+        session_id="sess_dual",
+        workstation_id="ws_dual",
+        sequence_num=2,
+        monitor_id="monitor_2",
+    )
+    assert ev_m1 is not None and ev_m1.monitor_id == "monitor_1"
+    assert ev_m1.hud.study_context == StudyContext.CURRENT
+    assert ev_m1.measurement is not None and ev_m1.measurement.canonical_mm == 14.2
+
+    assert ev_m2 is not None and ev_m2.monitor_id == "monitor_2"
+    assert ev_m2.display_label == "Monitor 2 — Right Comparison"
+    assert ev_m2.hud.study_context == StudyContext.PRIOR
+    assert ev_m2.measurement is not None and ev_m2.measurement.canonical_mm == 11.0

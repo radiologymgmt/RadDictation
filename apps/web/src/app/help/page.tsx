@@ -277,6 +277,39 @@ export default function HelpPage() {
                 </li>
               </ul>
             </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+              <h2 className="text-sm font-bold text-white">5. Dual-Monitor PACS Capture, WebHID &amp; Hotkeys</h2>
+              <ul className="space-y-2 text-xs leading-relaxed text-slate-300">
+                <li>
+                  • Under <strong>Diagnostic Displays</strong> in the Dictation Workspace, switch live between{" "}
+                  <strong>Monitor 1</strong>, <strong>Monitor 2</strong>, or <strong>Both</strong> without restarting
+                  the desktop agent. Calibrate each monitor independently under{" "}
+                  <Link href="/modalities" className="text-sky-400 underline">Modalities &amp; HUD</Link>.
+                </li>
+                <li>
+                  • Pair Philips SpeechMike, Nuance PowerMic, or Infinity USB foot pedals under{" "}
+                  <strong>Macros &amp; HW</strong>, or use hotkeys: <code>F9</code> (Mic), <code>F8</code> (Scratch That),{" "}
+                  <code>F10</code> (Draft Impression), and <code>Ctrl+Shift+C</code> (Copy RIS Report).
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+              <h2 className="text-sm font-bold text-white">6. CSV Worklist, Style Profiler &amp; HL7 / FHIR Export</h2>
+              <ul className="space-y-2 text-xs leading-relaxed text-slate-300">
+                <li>
+                  • Upload a CSV exam schedule in the left rail to 1-click switch templates, patient sex/age,
+                  indication, and prior summaries—with mid-dictation template carryover if findings exist.
+                </li>
+                <li>
+                  • Extract personal phrasing and unit rules safely under{" "}
+                  <Link href="/profiler" className="text-sky-400 underline">Style Profiler</Link> (in-memory DLP PHI scrubbing)
+                  and export deterministic <code>ORU^R01</code> / FHIR R4 payloads under{" "}
+                  <Link href="/interop" className="text-sky-400 underline">HL7 / FHIR</Link>.
+                </li>
+              </ul>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-3">
