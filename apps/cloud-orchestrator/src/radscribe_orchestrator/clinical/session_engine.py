@@ -233,6 +233,12 @@ class DictationSessionEngine:
                 return self.insert_normal_defaults(session_id)
             if cmd.action == "draft_impression":
                 return self.draft_impression(session_id)
+            if cmd.action == "accept_impression":
+                if state.drafted_impression:
+                    return self.apply_drafted_impression(session_id, state.drafted_impression)
+                return self._recompute_derived(state)
+            if cmd.action == "dismiss_impression":
+                return self.dismiss_drafted_impression(session_id)
             if cmd.action == "compare_prior":
                 return self.compare_prior_lesion(session_id)
             if cmd.action == "insert_guideline":
@@ -302,11 +308,27 @@ class DictationSessionEngine:
             cds_assist_enabled=cds_on,
         )
 
-        undo_depth = self._push_undo_snapshot(state)
-        utt_id = f"utt_{now_ms()}"
-        updated_fields = self._apply_ops_to_fields(state, validated_ops, utt_id)
         safety_ms = round((time.perf_counter() - t_safe) * 1000.0, 2)
         total_ms = round(vad_ms + stage1_asr_ms + (time.perf_counter() - t0) * 1000.0, 2)
+        utt_id = f"utt_{now_ms()}"
+
+        # If non-clinical / ambient speech produced no operations, omit it without mutating the report
+        if not validated_ops:
+            utt = TranscriptUtterance(
+                utterance_id=utt_id,
+                text=clean_text,
+                timestamp_ms=now_ms(),
+                source=source if source in ("mic_pcm", "text_input", "sample_case") else "text_input",  # type: ignore[arg-type]
+                is_fast_command=True,
+                command_action="omitted_non_clinical",
+                total_ms=total_ms,
+            )
+            state = state.model_copy(update={"utterances": [*state.utterances, utt]})
+            self._store.upsert_dictation_state(state)
+            return state
+
+        undo_depth = self._push_undo_snapshot(state)
+        updated_fields = self._apply_ops_to_fields(state, validated_ops, utt_id)
 
         utt = TranscriptUtterance(
             utterance_id=utt_id,

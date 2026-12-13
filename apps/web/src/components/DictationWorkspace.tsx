@@ -100,17 +100,8 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   // --- Structured Clinical Dictation State (WS /ws/dictation) ---
   const [wsConnected, setWsConnected] = useState(false);
   const [templateId, setTemplateId] = useState<string>(CLINICAL_TEMPLATES[0].template_id);
-  const [styleProfile, setStyleProfile] = useState<StyleProfile>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = window.localStorage.getItem("radscribe_active_style_profile");
-        if (saved) return JSON.parse(saved) as StyleProfile;
-      } catch {
-        // ignore
-      }
-    }
-    return DEFAULT_STYLE_PROFILE;
-  });
+  const [styleProfile, setStyleProfile] = useState<StyleProfile>(DEFAULT_STYLE_PROFILE);
+  const [webHidSupported, setWebHidSupported] = useState(false);
   const [patientContext, setPatientContext] = useState<PatientContext>(() =>
     createDefaultPatientContext(CLINICAL_TEMPLATES[0].template_id)
   );
@@ -213,6 +204,13 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   });
 
   useEffect(() => {
+    setWebHidSupported(ClinicalHardwareController.isSupported());
+    try {
+      const savedStyle = window.localStorage.getItem("radscribe_active_style_profile");
+      if (savedStyle) setStyleProfile(JSON.parse(savedStyle) as StyleProfile);
+    } catch {
+      // ignore
+    }
     const saved = loadSavedWorklist();
     setScheduleItems(saved);
     if (saved.length > 0) setActiveScheduleId(saved[0].schedule_id);
@@ -234,24 +232,17 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
     return diag;
   }, []);
 
-  // Hydrate markings & verified priors
+  // Hydrate markings & verified priors (GET /api/v1/sessions/{id} auto-provisions seamlessly)
   useEffect(() => {
     const hydrate = async () => {
       try {
-        const verifiedPriors = await apiFetch<PriorMarkingDto[]>("/api/v1/priors?verified_only=true");
+        const [verifiedPriors, sessData] = await Promise.all([
+          apiFetch<PriorMarkingDto[]>("/api/v1/priors?verified_only=true"),
+          apiFetch<{ markings: MarkingEventDto[]; qa_flags: QAFlagDto[] }>(`/api/v1/sessions/${sessionId}`),
+        ]);
         setPriors(verifiedPriors);
-        try {
-          const sessData = await apiFetch<{ markings: MarkingEventDto[]; qa_flags: QAFlagDto[] }>(
-            `/api/v1/sessions/${sessionId}`
-          );
-          setMarkings(sessData.markings);
-          setPacsQaFlags(sessData.qa_flags);
-        } catch {
-          await apiFetch("/api/v1/sessions", {
-            method: "POST",
-            body: JSON.stringify({ modality_id: activeTemplate.modality, template_id: activeTemplate.template_id }),
-          });
-        }
+        setMarkings(sessData.markings || []);
+        setPacsQaFlags(sessData.qa_flags || []);
       } catch {
         // Offline safe
       }
@@ -318,6 +309,14 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
         setCanUndo(payload.canUndo);
         setLastMetrics(payload.lastMetrics);
         setIsProcessing(false);
+        const latestUtt = payload.utterances[payload.utterances.length - 1];
+        if (latestUtt?.command_action === "omitted_non_clinical") {
+          setStatusNote(`Ignored non-clinical speech: "${latestUtt.text}"`);
+        } else if (payload.draftedImpression) {
+          setStatusNote('Impression created from report — review and click "Accept Impression" or say "Accept Impression"');
+        } else if (latestUtt?.command_action === "accept_impression") {
+          setStatusNote("Impression inserted into report");
+        }
         setErrorMessage(null);
       },
     });
@@ -789,7 +788,6 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   };
 
   const pendingPacsFlags = useMemo(() => pacsQaFlags.filter((f) => f.resolution === "pending"), [pacsQaFlags]);
-  const webHidSupported = ClinicalHardwareController.isSupported();
   const micBlocked =
     micDiagnostic !== null &&
     micDiagnostic.state !== "ready" &&
@@ -1199,12 +1197,22 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
                     <div
                       key={u.utterance_id}
                       className={`rounded border p-2.5 text-xs ${
-                        isHighlighted ? "border-sky-500 bg-sky-500/15" : "border-slate-800 bg-slate-950"
+                        u.command_action === "omitted_non_clinical"
+                          ? "border-slate-800/70 bg-slate-950/60 opacity-65"
+                          : isHighlighted
+                            ? "border-sky-500 bg-sky-500/15"
+                            : "border-slate-800 bg-slate-950"
                       }`}
                     >
                       <p className="text-slate-200">&quot;{u.text}&quot;</p>
                       <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
-                        <span>{u.is_fast_command ? `Cmd · ${u.command_action}` : u.source}</span>
+                        <span>
+                          {u.command_action === "omitted_non_clinical"
+                            ? "Omitted · Non-clinical"
+                            : u.is_fast_command
+                              ? `Cmd · ${u.command_action}`
+                              : u.source}
+                        </span>
                         <span>{u.total_ms} ms</span>
                       </div>
                     </div>

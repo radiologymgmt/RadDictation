@@ -36,6 +36,33 @@ from .templates import ClinicalTemplateDef
 
 _MEAS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(mm|cm|HU|%)\b", re.IGNORECASE)
 _NEGATED_RE = re.compile(r"^(?:no|without|negative\s+for|normal|unremarkable|clear)\b", re.IGNORECASE)
+_IMPRESSION_SUMMARY_RE = re.compile(
+    r"\b(no\s+acute\s+(?:abnormality|abnormalities|findings|disease|process)|"
+    r"no\s+significant\s+interval\s+change|unremarkable\s+(?:exam|study|mri|ct|radiograph)|"
+    r"stable\s+(?:exam|study|appearance|findings)|correlate\s+clinically|"
+    r"recommend\s+(?:follow[\s-]?up|correlation|dedicated|ultrasound|mri|ct|biopsy)|"
+    r"follow[\s-]?up\s+(?:mri|ct|ultrasound|imaging|recommended)|"
+    r"benign\s+appearing|likely\s+benign|suspicious\s+for\s+malignancy)\b",
+    re.IGNORECASE,
+)
+_CLINICAL_FINDING_RE = re.compile(
+    r"\b(nodule|mass|lesion|cyst|effusion|calcific\w*|stenos\w*|dilat\w*|enhanc\w*|"
+    r"hyperintens\w*|hypointens\w*|isointens\w*|t1|t2|dwi|adc|flair|opacity|opacit\w*|"
+    r"hernia|fracture|edema|thromb\w*|aneurysm|adenopathy|lymphadenopathy|ascites|"
+    r"thicken\w*|stranding|fluid|stone|calcul\w*|polyp|fibroid|steatosis|cirrhosis|"
+    r"infarct\w*|hemorrhag\w*|hematoma|pneumothorax|embol\w*|neoplasm|metasta\w*|"
+    r"malignan\w*|carcinoma|adenoma|hemangioma|angiomyolipoma|ipmn|bosniak|"
+    r"li-?rads|pi-?rads|ti-?rads|bi-?rads|fleischner|abscess|phlegmon|diverticul\w*|"
+    r"obstruction|perforation|pneumoperitoneum|ischa?emi\w*|atrophy|hypertrophy|"
+    r"consolidat\w*|atelectasis|infiltrate|effacement|hydrocephalus|cardiomegaly|"
+    r"atherosclero\w*|ectasia|tortuos\w*|spondyl\w*|degenerative|osteophyt\w*|"
+    r"postsurgical|post-?operative|resection|cholecystectomy|splenectomy|nephrectomy|"
+    r"appendectomy|hysterectomy|stent|catheter|drain|port|pacemaker|clip|coil|"
+    r"anterior|posterior|superior|inferior|medial|lateral|proximal|distal|bilateral|"
+    r"unilateral|ipsilateral|contralateral|parenchym\w*|cortical|medullary|subcapsular|"
+    r"exophytic|endophytic|intraluminal|extraluminal|mural|serosal|mucosal)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -83,7 +110,18 @@ def _deterministic_route_clause(clause: str, template: ClinicalTemplateDef) -> O
             best_field = fdef.field_id
 
     if best_score <= 0:
-        best_field = next((f.field_id for f in template.fields if f.field_id != "impression"), template.fields[0].field_id)
+        # Check if it's an overall clinical summary/impression phrase
+        if _IMPRESSION_SUMMARY_RE.search(low) and any(f.field_id == "impression" for f in template.fields):
+            best_field = "impression"
+        elif _CLINICAL_FINDING_RE.search(low) or _MEAS_RE.search(low):
+            # Generic clinical finding without a named organ — route to impression rather than a random organ
+            best_field = next(
+                (f.field_id for f in template.fields if f.field_id == "impression"),
+                template.fields[0].field_id,
+            )
+        else:
+            # Non-clinical / ambient / random speech (e.g. "The dog ran very fast") -> omit completely
+            return None
 
     # Strip explicit section prefix if dictated (e.g. "Liver: ...", "Kidneys: ...")
     cleaned_val = clause.strip()
@@ -207,6 +245,9 @@ def route_utterance_to_deltas(
     prompt = (
         "You are a radiology transcription router. Map the verbatim utterance into compact JSON DeltaOp patches "
         "using ONLY numbers and clinical facts spoken by the radiologist. Do NOT invent findings.\n"
+        "CRITICAL: If the utterance is non-clinical ambient speech, side conversation, greetings, or unrelated remarks "
+        "(e.g. 'The dog ran very fast', 'hold on a second', 'thank you', 'can you grab coffee'), omit it completely "
+        'and return {"operations": []}. NEVER force non-clinical speech into a report field.\n'
         f"Template: {template.name}\nAllowed field_ids:\n{fields_spec}\n"
         f"Style preferences ({style_profile.unit_rule}):\n{rules_spec}\n"
         'Return JSON: {"operations": [{"action": "upsert|append|replace|clear", "field_id": "...", '

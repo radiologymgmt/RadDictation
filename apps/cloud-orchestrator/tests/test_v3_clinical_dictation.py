@@ -254,3 +254,47 @@ def test_ny_imaging_mri_abdomen_pelvis_base_template_and_multi_clause_override()
     assert "Cholelithiasis" in hl7_body
     assert "1.4 cm" in hl7_body
 
+
+def test_non_clinical_speech_omission_create_impression_and_session_autoprovision() -> None:
+    client = _make_client()
+
+    # 1. GET /api/v1/sessions/{id} auto-provisions arbitrary worklist/demo sessions without 404
+    for sid in ("demo_session_01", "session_1797187802308"):
+        r_sess = client.get(f"/api/v1/sessions/{sid}", headers=AUTH_HEADERS)
+        assert r_sess.status_code == 200
+        assert r_sess.json()["session"]["session_id"] == sid
+
+    with client.websocket_connect("/ws/dictation") as ws:
+        ws.send_json({"type": "init_session", "sessionId": "ws_filter_01", "templateId": "mri_abdomen_pelvis"})
+        init_state = ws.receive_json()
+        orig_liver = init_state["fields"]["liver"]["text"]
+
+        # 2. Random non-clinical speech must NOT populate LIVER or any other report field
+        ws.send_json({"type": "utterance_text", "text": "The dog ran very fast.", "source": "text_input"})
+        s_ign = ws.receive_json()
+        assert s_ign["fields"]["liver"]["text"] == orig_liver
+        assert all(not f["is_modified"] for f in s_ign["fields"].values())
+        assert s_ign["utterances"][-1]["command_action"] == "omitted_non_clinical"
+
+        # 3. Dictate a real clinical finding, then trigger "Create Impression" and "Accept Impression"
+        ws.send_json(
+            {
+                "type": "utterance_text",
+                "text": "Cholelithiasis without wall thickening.",
+                "source": "text_input",
+            }
+        )
+        s_find = ws.receive_json()
+        assert "Cholelithiasis" in s_find["fields"]["biliary_system"]["text"]
+
+        ws.send_json({"type": "utterance_text", "text": "Create Impression", "source": "text_input"})
+        s_draft = ws.receive_json()
+        assert s_draft["draftedImpression"] is not None
+        assert "Cholelithiasis" in s_draft["draftedImpression"]
+
+        ws.send_json({"type": "utterance_text", "text": "Accept Impression", "source": "text_input"})
+        s_acc = ws.receive_json()
+        assert s_acc["draftedImpression"] is None
+        assert "Cholelithiasis" in s_acc["fields"]["impression"]["text"]
+
+

@@ -405,7 +405,16 @@ def create_app(
     def get_session(session_id: str, principal: AuthenticatedPrincipal = Depends(any_clinician)) -> dict[str, Any]:
         sess = store.get_session(session_id)
         if not sess:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+            now_utc = datetime.now(timezone.utc)
+            sess = store.upsert_session(
+                Session(
+                    session_id=session_id,
+                    radiologist_user_id=principal.user_id,
+                    workstation_id=principal.workstation_id,
+                    created_at=now_utc,
+                    updated_at=now_utc,
+                )
+            )
         return {
             "session": sess.model_dump(mode="json"),
             "markings": [m.model_dump(mode="json") for m in store.list_markings(session_id)],

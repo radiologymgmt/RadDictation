@@ -83,35 +83,60 @@ MALE_ONLY_RE = re.compile(r"\b(prostate|prostatic|seminal\s+vesicle|testis|testi
 
 @dataclass(frozen=True)
 class FastCommandMatch:
-    action: str  # undo | clear_section | insert_normal | draft_impression | compare_prior | insert_guideline | apply_macro
+    action: str  # undo | clear_section | insert_normal | draft_impression | accept_impression | dismiss_impression | compare_prior | insert_guideline | apply_macro
     argument: Optional[str] = None
 
 
 def parse_fast_command(text: str) -> Optional[FastCommandMatch]:
     """Deterministic <10ms voice command interceptor bypassing LLM calls."""
     cleaned = re.sub(r"[.!?]+$", "", text.strip()).strip()
-    low = cleaned.lower()
+    low = re.sub(r"\s+", " ", cleaned.lower())
 
-    if low in ("scratch that", "undo", "undo last", "revert last"):
+    if low in ("scratch that", "undo", "undo last", "revert last", "delete last", "take that back"):
         return FastCommandMatch(action="undo")
 
-    if low in ("insert normal", "all normal", "insert normal template", "insert normal ct cap", "fill normal"):
+    if low in (
+        "insert normal",
+        "all normal",
+        "insert normal template",
+        "insert normal ct cap",
+        "fill normal",
+        "normal template",
+        "normal exam",
+        "reset template",
+        "reset report",
+        "clear all",
+        "clear report",
+    ):
         return FastCommandMatch(action="insert_normal")
 
-    if low in ("draft impression", "synthesize impression", "generate impression", "summarize impression"):
+    if (
+        re.match(
+            r"^(?:please\s+)?(?:create|draft|generate|make|build|write|summarize|synthesize|auto|finalize|populate)\s+"
+            r"(?:an?\s+|the\s+|my\s+|report\s+)?impression(?:\s+(?:from|for)\s+(?:the\s+)?report)?$",
+            low,
+        )
+        or low in ("impression please", "impression from report", "auto impression")
+    ):
         return FastCommandMatch(action="draft_impression")
 
-    if low in ("compare to prior", "compare prior", "compare with prior", "interval comparison"):
+    if re.match(r"^(?:please\s+)?(?:accept|apply|approve|insert|use|keep|confirm)\s+(?:the\s+|drafted\s+)?impression(?:\s+draft)?$", low):
+        return FastCommandMatch(action="accept_impression")
+
+    if re.match(r"^(?:please\s+)?(?:dismiss|cancel|reject|discard)\s+(?:the\s+|drafted\s+)?impression(?:\s+draft)?$", low):
+        return FastCommandMatch(action="dismiss_impression")
+
+    if low in ("compare to prior", "compare prior", "compare with prior", "interval comparison", "compare to previous", "compare previous"):
         return FastCommandMatch(action="compare_prior")
 
-    if low in ("insert follow-up", "insert follow up", "insert guideline", "apply guideline"):
+    if low in ("insert follow-up", "insert follow up", "insert guideline", "apply guideline", "add follow-up", "add follow up", "add guideline"):
         return FastCommandMatch(action="insert_guideline")
 
     m_clear = re.match(r"^(?:clear|reset)\s+(.+)$", low)
     if m_clear:
         return FastCommandMatch(action="clear_section", argument=m_clear.group(1).strip())
 
-    m_macro = re.match(r"^(?:macro|insert\s+macro)\s+(.+)$", low)
+    m_macro = re.match(r"^(?:macro|insert\s+macro|subtemplate|sub-template|sub\s+template)\s+(.+)$", low)
     if m_macro:
         return FastCommandMatch(action="apply_macro", argument=m_macro.group(1).strip())
 
