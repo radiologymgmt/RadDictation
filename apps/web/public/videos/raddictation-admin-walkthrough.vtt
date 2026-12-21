@@ -1,0 +1,55 @@
+WEBVTT
+
+00:00:02.444 --> 00:00:07.558
+Welcome to the RadDictation Administrator walkthrough by RadManagement LLC.
+
+00:00:07.558 --> 00:00:25.764
+To keep the reading room uncluttered for radiologists, every administrative workflow—AI cost governance, prior datasets, base templates, style profiling, HL7 and FHIR interoperability, device pairing, and audit logging—is separated inside the dedicated Admin Console.
+
+00:00:26.273 --> 00:00:31.111
+The Admin Dashboard centers on our fail-closed Global AI Kill-Switch.
+
+00:00:31.111 --> 00:00:39.806
+By default, RadDictation runs in zero-dollar Cloud AI standby while local dictation and deterministic routing remain active.
+
+00:00:39.806 --> 00:00:55.793
+Administrators can enable live Vertex AI and Cloud Speech-to-Text for a timed auto-shutoff window, opt in to clinician-reviewed CDS Assist helpers, monitor token and audio spend in real time, and return to standby at any moment.
+
+00:00:57.906 --> 00:01:07.506
+Under Base Templates, administrators inspect structured modality templates, anatomical sections, deterministic placeholder tags, and preconfigured voice and hotkey macros.
+
+00:01:07.506 --> 00:01:13.906
+Updating templates centrally keeps reporting standardized across every radiologist without touching clinical code.
+
+00:01:14.451 --> 00:01:26.034
+In Prior Datasets, all DICOM PS3.15 header scrubbing and image pixel-banner redaction execute strictly inside the browser before any bytes leave the workstation.
+
+00:01:26.034 --> 00:01:35.531
+Extracted prior measurements remain locked in a verification queue until a human reviewer confirms them for longitudinal comparison.
+
+00:01:37.667 --> 00:01:45.621
+The Offline Style and Field Profiler lets administrators onboard each radiologist's personal phrasing and measurement conventions safely.
+
+00:01:45.621 --> 00:01:56.187
+Clicking Run DLP De-Identification scrubs patient names, medical record numbers, dates, and phone numbers in memory first so you can verify zero protected health information remains.
+
+00:01:56.703 --> 00:02:06.395
+With the reports cleanly scrubbed, clicking Extract Style Rules builds a structured profile capturing unit rules, impression formatting, and few-shot phrasing examples.
+
+00:02:06.395 --> 00:02:11.183
+Activating the profile immediately binds those preferences to the dictation studio.
+
+00:02:11.767 --> 00:02:28.171
+Opening HL7 and FHIR Interoperability generates deterministic HL7 version 2.5.1 ORU-R01 messages alongside standards-compliant FHIR R4 DiagnosticReport JSON straight from session state.
+
+00:02:28.171 --> 00:02:37.127
+PACS and EHR engineers can regenerate, inspect, and copy payloads for downstream integration testing.
+
+00:02:37.710 --> 00:02:52.430
+Under Modalities and Users, PACS administrators maintain 2-by-2 diagnostic display calibration profiles, provision radiologist roles, and issue five-minute pairing tokens for local workstation agents—with one-click device revocation whenever hardware changes.
+
+00:02:53.017 --> 00:03:08.345
+Finally, Audit and QA provides deterministic transcription verification rules—including numeric mismatch tolerance and voice correlation windows—paired with an immutable, append-only provenance audit log enforced by Firestore Security Rules.
+
+00:03:08.345 --> 00:03:13.497
+Thank you for managing clinical dictation with RadDictation by RadManagement LLC.

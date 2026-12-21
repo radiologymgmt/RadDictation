@@ -34,3 +34,8 @@ tfplan
 *.log
 .DS_Store
 Thumbs.db
+
+# Standalone demo video tooling artifacts & secrets
+tools/demo-video/output/
+tools/demo-video/.env
+tools/demo-video/node_modules/

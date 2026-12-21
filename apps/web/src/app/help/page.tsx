@@ -16,6 +16,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { TrainingVideosSection } from "@/components/TrainingVideosSection";
 
 type HelpTab = "usage" | "templates" | "priors" | "suggestions";
 
@@ -145,6 +146,9 @@ export default function HelpPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
+      {/* Training & Walkthrough Videos Section */}
+      <TrainingVideosSection />
+
       {/* Header Banner */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

@@ -10,6 +10,7 @@ import {
   FileCode2,
   FileText,
   HelpCircle,
+  PlayCircle,
   Power,
   ScrollText,
   ShieldAlert,
@@ -297,6 +298,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </Link>
                   );
                 })}
+                <Link
+                  href="/help?video=admin#training-videos"
+                  className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-300 transition hover:bg-sky-500/20"
+                >
+                  <PlayCircle className="h-3 w-3" />
+                  Admin Walkthrough
+                </Link>
               </div>
             </div>
           )}

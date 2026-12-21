@@ -13,3 +13,4 @@ infra/terraform/*.tfvars
 .env
 .env.*
 !.env.example
+tools/demo-video/

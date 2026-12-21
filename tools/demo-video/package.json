@@ -1,0 +1,22 @@
+{
+  "name": "raddictation-demo-video",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Playwright + FFmpeg + Google TTS HD walkthrough video pipeline for RadDictation by RadManagement LLC",
+  "scripts": {
+    "record:all": "tsx src/run.ts all",
+    "record:radiologist": "tsx src/run.ts radiologist",
+    "record:admin": "tsx src/run.ts admin"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "ffmpeg-static": "^5.2.0",
+    "playwright-core": "^1.52.0",
+    "tsx": "^4.19.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}

@@ -11,11 +11,11 @@ export const SAMPLE_SCHEDULE_CSV = `scheduled_time,accession_number,patient_labe
 export function inferTemplateId(modality: string, examName: string): string {
   const m = modality.toUpperCase().trim();
   const n = examName.toLowerCase();
-  if (n.includes("pe") || n.includes("pulmonary angiog") || n.includes("cta chest")) return "ct_chest_pe";
+  if (/\bpe\b/.test(n) || n.includes("pulmonary angiog") || n.includes("cta chest")) return "ct_chest_pe";
   if (m === "MRI" && (n.includes("brain") || n.includes("head"))) return "mri_brain";
   if (m === "MRI" && (n.includes("abdomen") || n.includes("pelvis") || n.includes("liver"))) return "mri_abdomen_pelvis";
-  if (m === "XR" || m === "CR" || m === "DX" || n.includes("x-ray") || n.includes("radiograph")) return "chest_xray";
-  if ((n.includes("chest") && n.includes("abdomen")) || n.includes("cap")) return "ct_cap_default";
+  if (m === "XR" || m === "CR" || m === "DX" || n.includes("x-ray") || n.includes("radiograph") || /\bcxr\b/.test(n)) return "chest_xray";
+  if ((n.includes("chest") && n.includes("abdomen")) || /\bcap\b/.test(n)) return "ct_cap_default";
   if (n.includes("abdomen") || n.includes("pelvis")) return "ct_abdomen_pelvis";
   return "ct_cap_default";
 }

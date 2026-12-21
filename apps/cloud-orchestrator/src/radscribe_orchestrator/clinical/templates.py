@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Optional
 
 from radscribe_schemas import (
@@ -502,15 +503,15 @@ def create_default_patient_context(template_id: str) -> PatientContext:
 def infer_template_id_for_exam(modality: str, exam_name: str) -> str:
     m = modality.upper().strip()
     n = exam_name.lower()
-    if "pe" in n or "pulmonary angiog" in n or "cta chest" in n:
+    if re.search(r"\bpe\b", n) or "pulmonary angiog" in n or "cta chest" in n:
         return "ct_chest_pe"
     if m == "MRI" and ("brain" in n or "head" in n):
         return "mri_brain"
     if m == "MRI" and ("abdomen" in n or "pelvis" in n or "liver" in n):
         return "mri_abdomen_pelvis"
-    if m in ("XR", "CR", "DX") or "x-ray" in n or "radiograph" in n or "cxr" in n:
+    if m in ("XR", "CR", "DX") or "x-ray" in n or "radiograph" in n or re.search(r"\bcxr\b", n):
         return "chest_xray"
-    if ("chest" in n and "abdomen" in n) or "cap" in n:
+    if ("chest" in n and "abdomen" in n) or re.search(r"\bcap\b", n):
         return "ct_cap_default"
     if "abdomen" in n or "pelvis" in n:
         return "ct_abdomen_pelvis"

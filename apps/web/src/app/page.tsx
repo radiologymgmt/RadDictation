@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   Download,
   FileText,
   Monitor,
+  PlayCircle,
   Search,
   Sparkles,
   Stethoscope,
@@ -165,6 +167,13 @@ export default function RadiologistWorklistPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/help?video=radiologist#training-videos"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-3 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/20"
+          >
+            <PlayCircle className="h-3.5 w-3.5" />
+            Walkthrough Video
+          </Link>
           <button
             type="button"
             onClick={handleDownloadCsvFormat}
