@@ -18,8 +18,10 @@ from radscribe_schemas import (
     PriorMarkingRecord,
     QAConfig,
     QAFlagEvent,
+    ReportDiffRecord,
     ReportDocument,
     ReportTemplate,
+    RuleProposal,
     RuntimeFlags,
     Session,
     SessionDictationState,
@@ -103,6 +105,12 @@ class StateStore(Protocol):
     def list_style_profiles(self) -> list[StyleProfile]: ...
     def upsert_style_profile(self, profile: StyleProfile) -> StyleProfile: ...
 
+    def save_report_diff(self, diff: ReportDiffRecord) -> ReportDiffRecord: ...
+    def list_report_diffs(self, limit: int = 500) -> list[ReportDiffRecord]: ...
+    def upsert_rule_proposal(self, proposal: RuleProposal) -> RuleProposal: ...
+    def get_rule_proposal(self, proposal_id: str) -> Optional[RuleProposal]: ...
+    def list_rule_proposals(self, limit: int = 200) -> list[RuleProposal]: ...
+
 
 class InMemoryStateStore:
     """Seeded in-memory repository for unit tests and zero-dependency local dev."""
@@ -146,6 +154,8 @@ class InMemoryStateStore:
 
         self._voice_macros: dict[str, ClinicalVoiceMacro] = {m.macro_id: m for m in DEFAULT_VOICE_MACROS}
         self._style_profiles: dict[str, StyleProfile] = {DEFAULT_STYLE_PROFILE.profile_id: DEFAULT_STYLE_PROFILE}
+        self._report_diffs: list[ReportDiffRecord] = []
+        self._rule_proposals: dict[str, RuleProposal] = {}
 
         if load_seeds and SEEDS_DIR.exists():
             self._load_seeds()
@@ -361,6 +371,25 @@ class InMemoryStateStore:
     def upsert_style_profile(self, profile: StyleProfile) -> StyleProfile:
         self._style_profiles[profile.profile_id] = profile
         return profile
+
+    def save_report_diff(self, diff: ReportDiffRecord) -> ReportDiffRecord:
+        self._report_diffs.append(diff)
+        return diff
+
+    def list_report_diffs(self, limit: int = 500) -> list[ReportDiffRecord]:
+        return list(reversed(self._report_diffs[-limit:]))
+
+    def upsert_rule_proposal(self, proposal: RuleProposal) -> RuleProposal:
+        self._rule_proposals[proposal.proposal_id] = proposal
+        return proposal
+
+    def get_rule_proposal(self, proposal_id: str) -> Optional[RuleProposal]:
+        return self._rule_proposals.get(proposal_id)
+
+    def list_rule_proposals(self, limit: int = 200) -> list[RuleProposal]:
+        items = list(self._rule_proposals.values())
+        items.sort(key=lambda p: p.created_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+        return items[:limit]
 
 
 class GoogleFirestoreStateStore(InMemoryStateStore):
@@ -607,3 +636,39 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
         super().upsert_style_profile(profile)
         self._db.collection("style_profiles").document(profile.profile_id).set(profile.model_dump(mode="json"))
         return profile
+
+    def save_report_diff(self, diff: ReportDiffRecord) -> ReportDiffRecord:
+        super().save_report_diff(diff)
+        self._db.collection("report_diffs").document(diff.diff_id).set(diff.model_dump(mode="json"))
+        return diff
+
+    def list_report_diffs(self, limit: int = 500) -> list[ReportDiffRecord]:
+        docs = (
+            self._db.collection("report_diffs")
+            .order_by("signed_at", direction="DESCENDING")
+            .limit(limit)
+            .stream()
+        )
+        items = [ReportDiffRecord.model_validate(d.to_dict()) for d in docs]
+        return items or super().list_report_diffs(limit=limit)
+
+    def upsert_rule_proposal(self, proposal: RuleProposal) -> RuleProposal:
+        super().upsert_rule_proposal(proposal)
+        self._db.collection("rule_proposals").document(proposal.proposal_id).set(proposal.model_dump(mode="json"))
+        return proposal
+
+    def get_rule_proposal(self, proposal_id: str) -> Optional[RuleProposal]:
+        snap = self._db.collection("rule_proposals").document(proposal_id).get()
+        if snap.exists:
+            return RuleProposal.model_validate(snap.to_dict())
+        return super().get_rule_proposal(proposal_id)
+
+    def list_rule_proposals(self, limit: int = 200) -> list[RuleProposal]:
+        docs = (
+            self._db.collection("rule_proposals")
+            .order_by("created_at", direction="DESCENDING")
+            .limit(limit)
+            .stream()
+        )
+        items = [RuleProposal.model_validate(d.to_dict()) for d in docs]
+        return items or super().list_rule_proposals(limit=limit)

@@ -1,0 +1,93 @@
+{
+  "$defs": {
+    "FieldDiffItem": {
+      "additionalProperties": false,
+      "description": "De-identified draft-to-final edit captured on report sign-off/copy.",
+      "properties": {
+        "field_id": {
+          "title": "Field Id",
+          "type": "string"
+        },
+        "initial_text": {
+          "title": "Initial Text",
+          "type": "string"
+        },
+        "final_text": {
+          "title": "Final Text",
+          "type": "string"
+        },
+        "edit_type": {
+          "default": "phrasing",
+          "enum": [
+            "phrasing",
+            "rounding",
+            "unit",
+            "structure",
+            "addition"
+          ],
+          "title": "Edit Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field_id",
+        "initial_text",
+        "final_text"
+      ],
+      "title": "FieldDiffItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Append-only de-identified report sign-off diff for Weekly/Monthly/Quarterly rule review.",
+  "properties": {
+    "diff_id": {
+      "title": "Diff Id",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "radiologist_id": {
+      "title": "Radiologist Id",
+      "type": "string"
+    },
+    "template_id": {
+      "title": "Template Id",
+      "type": "string"
+    },
+    "modality": {
+      "title": "Modality",
+      "type": "string"
+    },
+    "signed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signed At"
+    },
+    "field_diffs": {
+      "items": {
+        "$ref": "#/$defs/FieldDiffItem"
+      },
+      "title": "Field Diffs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "session_id",
+    "radiologist_id",
+    "template_id",
+    "modality"
+  ],
+  "title": "ReportDiffRecord",
+  "type": "object"
+}

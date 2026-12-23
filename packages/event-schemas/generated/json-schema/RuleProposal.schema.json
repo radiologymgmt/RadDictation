@@ -1,0 +1,170 @@
+{
+  "additionalProperties": false,
+  "description": "Clinician/Admin-reviewable phrasing, rounding, or template update proposal from cadence review.",
+  "properties": {
+    "proposal_id": {
+      "title": "Proposal Id",
+      "type": "string"
+    },
+    "cadence": {
+      "default": "weekly",
+      "enum": [
+        "weekly",
+        "monthly",
+        "quarterly"
+      ],
+      "title": "Cadence",
+      "type": "string"
+    },
+    "scope": {
+      "default": "user",
+      "enum": [
+        "user",
+        "practice"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "radiologist_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Radiologist Id"
+    },
+    "template_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Template Id"
+    },
+    "modality": {
+      "default": "ALL",
+      "title": "Modality",
+      "type": "string"
+    },
+    "field_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Field Id"
+    },
+    "rule_kind": {
+      "default": "phrasing_replace",
+      "enum": [
+        "phrasing_replace",
+        "rounding_unit",
+        "sub_template",
+        "template_baseline",
+        "hygiene_archive"
+      ],
+      "title": "Rule Kind",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "before_example": {
+      "title": "Before Example",
+      "type": "string"
+    },
+    "after_example": {
+      "title": "After Example",
+      "type": "string"
+    },
+    "occurrence_count": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Occurrence Count",
+      "type": "integer"
+    },
+    "consistency_pct": {
+      "default": 100.0,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Consistency Pct",
+      "type": "number"
+    },
+    "contributing_users": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Contributing Users",
+      "type": "array"
+    },
+    "status": {
+      "default": "pending_review",
+      "enum": [
+        "pending_review",
+        "approved",
+        "dismissed",
+        "rolled_back"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    },
+    "resolved_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resolved At"
+    },
+    "resolved_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resolved By"
+    }
+  },
+  "required": [
+    "title",
+    "before_example",
+    "after_example"
+  ],
+  "title": "RuleProposal",
+  "type": "object"
+}

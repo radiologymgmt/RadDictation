@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "description": "Non-blocking mathematical or scanner-vs-worksheet discrepancy alert (Strictly Non-SaMD).",
+  "properties": {
+    "flag_id": {
+      "title": "Flag Id",
+      "type": "string"
+    },
+    "organ_key": {
+      "title": "Organ Key",
+      "type": "string"
+    },
+    "field_id": {
+      "title": "Field Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "ellipsoid_math",
+        "worksheet_mismatch",
+        "plausibility"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "scanner_value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scanner Value"
+    },
+    "comparison_value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comparison Value"
+    },
+    "resolved": {
+      "default": false,
+      "title": "Resolved",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "organ_key",
+    "field_id",
+    "kind",
+    "message"
+  ],
+  "title": "USDiscrepancyFlag",
+  "type": "object"
+}

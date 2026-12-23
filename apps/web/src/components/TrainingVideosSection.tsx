@@ -26,12 +26,12 @@ const WALKTHROUGH_VIDEOS: WalkthroughVideoItem[] = [
     durationLabel: "3:18 · 1080/720p HD",
     voiceLabel: "Narrated · English CC",
     summary:
-      "End-to-end reading-room flow: upload a scheduled exam CSV worklist, auto-match structured base templates (including MRI Abdomen & Pelvis), dictate hands-free across multiple organs with baseline override, filter out non-clinical ambient speech, apply sub-templates, and finalize RIS-ready reports using voice commands.",
+      "End-to-end reading-room flow: select a scheduled study from your worklist, auto-match structured base templates (including MRI Abdomen & Pelvis), dictate hands-free across multiple organs with baseline override, filter out non-clinical ambient speech, apply sub-templates, and finalize RIS-ready reports using voice commands.",
     mp4Url: "/videos/raddictation-radiologist-walkthrough.mp4",
     vttUrl: "/videos/raddictation-radiologist-walkthrough.vtt",
     posterUrl: "/videos/raddictation-radiologist-walkthrough-poster.png",
     highlights: [
-      "CSV Worklist upload & automatic base template mapping",
+      "Scheduled exam worklist selection & automatic base template mapping",
       "Compact bubble controls (Mic, Diagnostic Displays, PACS & Prior, Log)",
       "Multi-clause dictation overriding normal baselines + ambient speech omission",
       "Voice commands: 'Create Impression', 'Accept Impression', 'Scratch that'",

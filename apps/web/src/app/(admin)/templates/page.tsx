@@ -2,9 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import { apiFetch, type ReportTemplateDto } from "@/lib/api";
+import { CLINICAL_TEMPLATES } from "@/lib/clinical/templates";
 
 export default function AdminTemplatesPage() {
   const [templates, setTemplates] = useState<ReportTemplateDto[]>([]);
+  const [autoOcrEnabled, setAutoOcrEnabled] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(CLINICAL_TEMPLATES.map((t) => [t.template_id, Boolean(t.auto_viewport_ocr)]))
+  );
 
   useEffect(() => {
     apiFetch<ReportTemplateDto[]>("/api/v1/templates")
@@ -15,12 +19,52 @@ export default function AdminTemplatesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <div>
-        <h1 className="text-xl font-bold text-white">Report Templates &amp; Voice Macros</h1>
+        <h1 className="text-xl font-bold text-white">Report Templates, GE LOGIQ E10 Auto-OCR &amp; Voice Macros</h1>
         <p className="text-xs text-slate-400">
-          Pre-populated with the 10-section CT CAP structured template and deterministic placeholder tags
-          (<code>{"{{finding.<section_key>}}"}</code>, <code>{"{{citation.series_image}}"}</code>,{" "}
-          <code>{"{{prior.delta_summary}}"}</code>).
+          Structured templates across MRI, CT, XR, and all 9 GE LOGIQ E10 Ultrasound exam types with template-scoped automatic PACS viewport measurement parsing and deterministic placeholder tags.
         </p>
+      </div>
+
+      {/* Universal Clinical Template Catalog (including all 9 GE LOGIQ E10 Ultrasound templates) */}
+      <div className="grid gap-3 md:grid-cols-2">
+        {CLINICAL_TEMPLATES.map((tpl) => {
+          const ocrOn = Boolean(autoOcrEnabled[tpl.template_id]);
+          return (
+            <div key={tpl.template_id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-300">
+                      {tpl.modality}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-500">{tpl.template_id}</span>
+                  </div>
+                  <h2 className="mt-1 text-sm font-bold text-white">{tpl.name}</h2>
+                </div>
+                {tpl.modality === "US" && (
+                  <button
+                    type="button"
+                    onClick={() => setAutoOcrEnabled((prev) => ({ ...prev, [tpl.template_id]: !ocrOn }))}
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                      ocrOn
+                        ? "border-cyan-500/50 bg-cyan-500/15 text-cyan-200"
+                        : "border-slate-700 bg-slate-950 text-slate-400"
+                    }`}
+                  >
+                    GE LOGIQ E10 Auto-OCR: {ocrOn ? "ON" : "OFF"}
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {tpl.fields.map((f) => (
+                  <span key={f.field_id} className="rounded border border-slate-800 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-300">
+                    {f.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {templates.map((tpl) => (

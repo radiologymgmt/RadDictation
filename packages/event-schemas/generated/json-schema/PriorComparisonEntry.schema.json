@@ -1,0 +1,65 @@
+{
+  "additionalProperties": false,
+  "description": "Prior or companion study extracted verbatim from PACS viewport headers (Exam Name + Date of Service).",
+  "properties": {
+    "comparison_id": {
+      "title": "Comparison Id",
+      "type": "string"
+    },
+    "exam_name": {
+      "minLength": 1,
+      "title": "Exam Name",
+      "type": "string"
+    },
+    "date_of_service": {
+      "minLength": 4,
+      "title": "Date Of Service",
+      "type": "string"
+    },
+    "modality": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Modality"
+    },
+    "monitor_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Monitor Id"
+    },
+    "source": {
+      "default": "pacs_hud",
+      "enum": [
+        "pacs_hud",
+        "worklist",
+        "manual"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "included": {
+      "default": true,
+      "title": "Included",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "exam_name",
+    "date_of_service"
+  ],
+  "title": "PriorComparisonEntry",
+  "type": "object"
+}

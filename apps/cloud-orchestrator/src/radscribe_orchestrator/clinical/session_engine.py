@@ -21,10 +21,13 @@ from radscribe_schemas import (
     Laterality,
     LatencyMetrics,
     PatientContext,
+    PriorComparisonEntry,
     PriorStudySummary,
     SessionDictationState,
     StyleProfile,
     TranscriptUtterance,
+    USMeasurementBatchEvent,
+    USMeasurementRow,
     now_ms,
 )
 
@@ -38,6 +41,7 @@ from .delta_router import (
     route_utterance_to_deltas,
     synthesize_impression_draft,
 )
+from .prior_comparison_parser import merge_pacs_prior_headers
 from .safety_and_guidelines import (
     evaluate_guidelines,
     evaluate_pre_sign_parity,
@@ -50,6 +54,12 @@ from .templates import (
     create_default_patient_context,
     get_clinical_template,
     infer_template_id_for_exam,
+)
+from .us_measurement_parser import (
+    apply_us_measurements_to_fields,
+    check_us_discrepancies,
+    parse_ge_logiq_e10_table_text,
+    parse_sonographer_worksheet_text,
 )
 
 MAX_UNDO_DEPTH = 40
@@ -164,6 +174,16 @@ class DictationSessionEngine:
                 new_meas = list(op.measurements)
                 new_sources = list(dict.fromkeys([*current.source_utterance_ids, utterance_id]))
 
+            # Apply approved hard-coded replacements from active StyleProfile + practice standard (<1ms, $0.00 AI)
+            for old_p, new_p in state.style_profile.hardcoded_replacements.items():
+                if old_p and old_p in new_text:
+                    new_text = new_text.replace(old_p, new_p)
+            for sp in self._store.list_style_profiles():
+                if sp.profile_id == "style_practice_default":
+                    for old_p, new_p in sp.hardcoded_replacements.items():
+                        if old_p and old_p in new_text:
+                            new_text = new_text.replace(old_p, new_p)
+
             fields[op.field_id] = FieldState(
                 field_id=op.field_id,
                 text=new_text,
@@ -190,6 +210,12 @@ class DictationSessionEngine:
             "macros": [m.model_dump(mode="json") for m in macros],
             "parityIssues": [p.model_dump(mode="json") for p in state.parity_issues],
             "criticalComms": [c.model_dump(mode="json") for c in state.critical_comms],
+            "usMeasurements": [m.model_dump(mode="json") for m in state.us_measurements],
+            "usPagesCaptured": list(state.us_pages_captured),
+            "usTotalPages": state.us_total_pages,
+            "usDiscrepancies": [d.model_dump(mode="json") for d in state.us_discrepancies],
+            "priorComparisons": [p.model_dump(mode="json") for p in state.prior_comparisons],
+            "crossPatientWarning": state.cross_patient_warning,
             "draftedImpression": state.drafted_impression,
             "canUndo": state.undo_depth > 0,
             "lastMetrics": state.last_metrics.model_dump(mode="json") if state.last_metrics else None,
@@ -798,4 +824,129 @@ class DictationSessionEngine:
     def update_active_monitors(self, session_id: str, active_monitors: list[str]) -> SessionDictationState:
         state = self.get_or_create_state(session_id)
         state = state.model_copy(update={"active_monitors": active_monitors})
+        return self._recompute_derived(state)
+
+    def ingest_us_measurements(
+        self,
+        *,
+        session_id: str,
+        raw_text: Optional[str] = None,
+        source: str = "ge_logiq_e10_ocr",
+        batch: Optional[USMeasurementBatchEvent] = None,
+        ocr_latency_ms: float = 0.0,
+    ) -> SessionDictationState:
+        """Ingest GE LOGIQ E10 table (Page 1/2, 2/2, etc.) or Sonographer Worksheet into active US template."""
+        state = self.get_or_create_state(session_id)
+        tpl = get_clinical_template(state.template_id)
+
+        if batch is None:
+            text_in = (raw_text or "").strip()
+            if not text_in:
+                return state
+            if source == "tech_worksheet":
+                batch = parse_sonographer_worksheet_text(text_in)
+            else:
+                batch = parse_ge_logiq_e10_table_text(text_in, source=source, ocr_latency_ms=ocr_latency_ms)
+
+        if not batch.rows:
+            return state
+
+        undo_depth = self._push_undo_snapshot(state)
+        merged_map: dict[tuple[str, str], USMeasurementRow] = {
+            (r.source, r.canonical_key): r for r in state.us_measurements
+        }
+        for row in batch.rows:
+            merged_map[(row.source, row.canonical_key)] = row
+        all_rows = list(merged_map.values())
+
+        pages = sorted(set([*state.us_pages_captured, batch.page_number])) if batch.source != "tech_worksheet" else list(state.us_pages_captured)
+        total_pages = max(state.us_total_pages, batch.total_pages) if batch.source != "tech_worksheet" else state.us_total_pages
+
+        utt_id = f"utt_us_{now_ms()}"
+        updated_fields, updated_fids = apply_us_measurements_to_fields(
+            template=tpl,
+            current_fields=state.fields,
+            all_rows=all_rows,
+            style_profile=state.style_profile,
+            utterance_id=utt_id,
+        )
+        discrepancies = check_us_discrepancies(all_rows, tpl)
+
+        label_src = "Tech Worksheet" if batch.source == "tech_worksheet" else f"GE LOGIQ E10 (Page {batch.page_number}/{batch.total_pages})"
+        utt = TranscriptUtterance(
+            utterance_id=utt_id,
+            text=f"Imported {len(batch.rows)} measurement(s) from {label_src} -> {', '.join(updated_fids) or 'cross-check only'}",
+            timestamp_ms=now_ms(),
+            source="pacs_us_table",
+            is_fast_command=True,
+            command_action="ingest_us_table",
+            total_ms=round(batch.ocr_latency_ms, 2),
+        )
+        state = state.model_copy(
+            update={
+                "fields": updated_fields,
+                "us_measurements": all_rows,
+                "us_pages_captured": pages,
+                "us_total_pages": total_pages,
+                "us_discrepancies": discrepancies,
+                "utterances": [*state.utterances, utt],
+                "undo_depth": undo_depth,
+            }
+        )
+        return self._recompute_derived(state)
+
+    def resolve_us_discrepancy(self, session_id: str, flag_id: str) -> SessionDictationState:
+        state = self.get_or_create_state(session_id)
+        updated = [d.model_copy(update={"resolved": True}) if d.flag_id == flag_id else d for d in state.us_discrepancies]
+        state = state.model_copy(update={"us_discrepancies": updated})
+        return self._recompute_derived(state)
+
+    def ingest_prior_comparison_headers(
+        self,
+        *,
+        session_id: str,
+        headers: list[dict[str, str]],
+        current_study_date: Optional[str] = None,
+        current_exam_name: Optional[str] = None,
+        primary_patient_hash: Optional[str] = None,
+    ) -> SessionDictationState:
+        """Ingest verbatim PACS viewport HUD headers (Exam Name + Date of Service) with zero auto-exclusions."""
+        state = self.get_or_create_state(session_id)
+        tpl = get_clinical_template(state.template_id)
+        merged, warning, added = merge_pacs_prior_headers(
+            existing=state.prior_comparisons,
+            incoming_headers=headers,
+            current_study_date=current_study_date,
+            current_exam_name=current_exam_name or tpl.name,
+            primary_patient_hash=primary_patient_hash,
+            style_profile=state.style_profile,
+        )
+        utts = list(state.utterances)
+        if added > 0 or warning:
+            utts.append(
+                TranscriptUtterance(
+                    utterance_id=f"utt_prior_hdr_{now_ms()}",
+                    text=warning if warning else f"Auto-populated {added} verbatim PACS comparison header(s)",
+                    timestamp_ms=now_ms(),
+                    source="pacs_prior_hud",
+                    is_fast_command=True,
+                    command_action="ingest_prior_headers",
+                )
+            )
+        state = state.model_copy(
+            update={
+                "prior_comparisons": merged,
+                "cross_patient_warning": warning,
+                "utterances": utts,
+            }
+        )
+        return self._recompute_derived(state)
+
+    def toggle_prior_comparison(self, session_id: str, comparison_id: str, included: bool) -> SessionDictationState:
+        state = self.get_or_create_state(session_id)
+        updated = [
+            c.model_copy(update={"included": included}) if c.comparison_id == comparison_id else c
+            for c in state.prior_comparisons
+        ]
+        state = state.model_copy(update={"prior_comparisons": updated})
         return self._recompute_derived(state)

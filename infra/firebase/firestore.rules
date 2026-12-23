@@ -1,8 +1,9 @@
 rules_version = '2';
 
 // ============================================================================
-// RadScribe Platform — Cloud Firestore Security Rules (v3.0.0)
+// RadScribe Platform — Cloud Firestore Security Rules (v4.0.0)
 // Strictly Non-SaMD Radiology Workflow Documentation & Provenance
+// (Preserves all v3.0.0 rules + adds RadDictation v4.0 collections)
 // ============================================================================
 //
 // Assumed Data Model
@@ -228,6 +229,48 @@ rules_version = '2';
 //   - Create: any authenticated RadScribe role (self-attributed, status 'submitted').
 //   - Update: super_admin or demo_presenter only (triage/status updates).
 //   - Delete: super_admin only.
+//
+// Collection: report_diffs/{diffId} (ReportDiffRecord — RadDictation v4.0)
+// Append-only de-identified report sign-off diffs for cadence rule review.
+// Fields:
+//   - diff_id: string (required, == diffId, 1..128 chars, IMMUTABLE)
+//   - session_id: string (required, 1..128 chars, IMMUTABLE)
+//   - radiologist_id: string (required, == request.auth.uid on create, 1..128 chars, IMMUTABLE)
+//   - template_id: string (required, 1..128 chars, IMMUTABLE)
+//   - modality: string (required, 2..64 chars, IMMUTABLE)
+//   - signed_at: timestamp | ISO-8601 string | null (optional, recent on create, IMMUTABLE)
+//   - field_diffs: list<FieldDiffItem> (required, <= 50 items, IMMUTABLE)
+//   - Read: authenticated clinicians (own radiologist_id) or super_admin (all).
+//   - Create: authenticated clinicians where radiologist_id == request.auth.uid.
+//   - Update / Delete: STRICTLY DENIED (provenance integrity).
+//
+// Collection: rule_proposals/{proposalId} (RuleProposal — RadDictation v4.0)
+// Weekly/Monthly/Quarterly cadence rule proposals (created by backend Admin SDK).
+// Fields:
+//   - proposal_id: string (required, == proposalId, 1..128 chars, IMMUTABLE)
+//   - cadence: 'weekly' | 'monthly' | 'quarterly' (required, IMMUTABLE)
+//   - scope: 'user' | 'practice' (required, IMMUTABLE)
+//   - radiologist_id: string | null (required 1..128 chars if scope == 'user'; optional if 'practice', IMMUTABLE)
+//   - template_id: string | null (optional, <= 128 chars, IMMUTABLE)
+//   - modality: string (required, 2..64 chars, IMMUTABLE)
+//   - field_id: string | null (optional, <= 128 chars, IMMUTABLE)
+//   - rule_kind: 'phrasing_replace' | 'rounding_unit' | 'sub_template' |
+//       'template_baseline' | 'hygiene_archive' (required, IMMUTABLE)
+//   - title: string (required, 1..200 chars, IMMUTABLE)
+//   - before_example: string (required, 0..4000 chars, IMMUTABLE)
+//   - after_example: string (required, 0..4000 chars, IMMUTABLE)
+//   - occurrence_count: int (required, 1..1000000, IMMUTABLE)
+//   - consistency_pct: number (required, 0.0..100.0, IMMUTABLE)
+//   - contributing_users: list<string> (required, <= 500 items, IMMUTABLE)
+//   - status: 'pending_review' | 'approved' | 'dismissed' | 'rolled_back' (required)
+//   - created_at: timestamp | ISO-8601 string | null (optional, IMMUTABLE)
+//   - resolved_at: timestamp | ISO-8601 string | null (required when status != 'pending_review')
+//   - resolved_by: string | null (required == request.auth.uid when status != 'pending_review')
+//   - Read: authenticated clinicians for own user-scoped or practice-scoped proposals; super_admin all.
+//   - Create: super_admin only on client (status == 'pending_review'); backend uses Admin SDK.
+//   - Update: super_admin (or owning radiologist for scope == 'user' transitions
+//       pending_review -> approved/dismissed/rolled_back) updating ONLY status/resolved_at/resolved_by.
+//   - Delete: STRICTLY DENIED.
 //
 // ============================================================================
 
@@ -1067,6 +1110,122 @@ service cloud.firestore {
              (docId == 'undo_stack' && isValidDictationUndoStack(data));
     }
 
+    function isValidFieldDiffItem(item) {
+      return item is map &&
+             hasOnlyAllowedFields(item, [
+               'field_id', 'initial_text', 'final_text', 'edit_type'
+             ]) &&
+             hasRequiredFields(item, [
+               'field_id', 'initial_text', 'final_text', 'edit_type'
+             ]) &&
+             isBoundedString(item.field_id, 1, 128) &&
+             isBoundedString(item.initial_text, 0, 8000) &&
+             isBoundedString(item.final_text, 0, 8000) &&
+             item.edit_type in ['phrasing', 'rounding', 'unit', 'structure', 'addition'];
+    }
+
+    function isValidReportDiffRecord(data, diffId) {
+      return hasOnlyAllowedFields(data, [
+               'diff_id', 'session_id', 'radiologist_id', 'template_id',
+               'modality', 'signed_at', 'field_diffs'
+             ]) &&
+             hasRequiredFields(data, [
+               'diff_id', 'session_id', 'radiologist_id', 'template_id',
+               'modality', 'field_diffs'
+             ]) &&
+             isBoundedString(data.diff_id, 1, 128) &&
+             data.diff_id == diffId &&
+             isBoundedString(data.session_id, 1, 128) &&
+             isBoundedString(data.radiologist_id, 1, 128) &&
+             data.radiologist_id == request.auth.uid &&
+             isBoundedString(data.template_id, 1, 128) &&
+             isBoundedString(data.modality, 2, 64) &&
+             (!('signed_at' in data) || data.signed_at == null ||
+              isRecentTimestamp(data.signed_at)) &&
+             data.field_diffs is list &&
+             data.field_diffs.size() <= 50 &&
+             (data.field_diffs.size() == 0 || isValidFieldDiffItem(data.field_diffs[0]));
+    }
+
+    function isValidRuleProposal(data, proposalId) {
+      return hasOnlyAllowedFields(data, [
+               'proposal_id', 'cadence', 'scope', 'radiologist_id',
+               'template_id', 'modality', 'field_id', 'rule_kind',
+               'title', 'before_example', 'after_example',
+               'occurrence_count', 'consistency_pct', 'contributing_users',
+               'status', 'created_at', 'resolved_at', 'resolved_by'
+             ]) &&
+             hasRequiredFields(data, [
+               'proposal_id', 'cadence', 'scope', 'modality', 'rule_kind',
+               'title', 'before_example', 'after_example',
+               'occurrence_count', 'consistency_pct', 'contributing_users',
+               'status'
+             ]) &&
+             isBoundedString(data.proposal_id, 1, 128) &&
+             data.proposal_id == proposalId &&
+             data.cadence in ['weekly', 'monthly', 'quarterly'] &&
+             data.scope in ['user', 'practice'] &&
+             (
+               (data.scope == 'user' &&
+                ('radiologist_id' in data) &&
+                isBoundedString(data.radiologist_id, 1, 128)) ||
+               (data.scope == 'practice' &&
+                isOptionalString(data, 'radiologist_id', 128))
+             ) &&
+             isOptionalString(data, 'template_id', 128) &&
+             isBoundedString(data.modality, 2, 64) &&
+             isOptionalString(data, 'field_id', 128) &&
+             data.rule_kind in [
+               'phrasing_replace',
+               'rounding_unit',
+               'sub_template',
+               'template_baseline',
+               'hygiene_archive'
+             ] &&
+             isBoundedString(data.title, 1, 200) &&
+             isBoundedString(data.before_example, 0, 4000) &&
+             isBoundedString(data.after_example, 0, 4000) &&
+             data.occurrence_count is int &&
+             data.occurrence_count >= 1 &&
+             data.occurrence_count <= 1000000 &&
+             data.consistency_pct is number &&
+             data.consistency_pct >= 0.0 &&
+             data.consistency_pct <= 100.0 &&
+             data.contributing_users is list &&
+             data.contributing_users.size() <= 500 &&
+             (data.contributing_users.size() == 0 ||
+              isBoundedString(data.contributing_users[0], 1, 128)) &&
+             data.status in ['pending_review', 'approved', 'dismissed', 'rolled_back'] &&
+             isOptionalTimestampOrIso(data, 'created_at') &&
+             (
+               (data.status == 'pending_review' &&
+                isOptionalString(data, 'resolved_by', 128) &&
+                isOptionalTimestampOrIso(data, 'resolved_at')) ||
+               (data.status != 'pending_review' &&
+                ('resolved_by' in data) &&
+                isBoundedString(data.resolved_by, 1, 128) &&
+                data.resolved_by == request.auth.uid &&
+                ('resolved_at' in data) &&
+                data.resolved_at != null &&
+                isRecentTimestamp(data.resolved_at))
+             );
+    }
+
+    function isValidRuleProposalTransition() {
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      return (
+        (prev == 'pending_review' &&
+         next in ['approved', 'dismissed', 'rolled_back']) ||
+        (isSuperAdmin() &&
+         (
+           (prev == 'approved' && next == 'rolled_back') ||
+           (prev == 'dismissed' && next in ['pending_review', 'approved']) ||
+           (prev == 'rolled_back' && next in ['pending_review', 'approved'])
+         ))
+      );
+    }
+
     // ========================================================================
     // Parent Session Access Helper (Prevents Orphaned Subcollection Access)
     // ========================================================================
@@ -1274,7 +1433,55 @@ service cloud.firestore {
       allow delete: if isAdminOrPresenter();
     }
 
-    // 10. Default-Deny Catch-All (Blocks all unspecified paths & backend-only collections)
+    // 10. RadDictation v4.0 — De-Identified Sign-Off Diffs & Cadence Rule Proposals
+    match /report_diffs/{diffId} {
+      allow read: if hasAnyRadScribeRole() &&
+                     (resource.data.radiologist_id == request.auth.uid || isSuperAdmin());
+      allow create: if hasAnyRadScribeRole() &&
+                       request.resource.data.radiologist_id == request.auth.uid &&
+                       isValidReportDiffRecord(request.resource.data, diffId);
+      allow update, delete: if false;
+    }
+
+    match /rule_proposals/{proposalId} {
+      allow read: if hasAnyRadScribeRole() &&
+                     (
+                       isSuperAdmin() ||
+                       resource.data.scope == 'practice' ||
+                       (resource.data.scope == 'user' &&
+                        resource.data.radiologist_id == request.auth.uid)
+                     );
+      allow create: if isSuperAdmin() &&
+                       request.resource.data.status == 'pending_review' &&
+                       (!('created_at' in request.resource.data) ||
+                        request.resource.data.created_at == null ||
+                        isRecentTimestamp(request.resource.data.created_at)) &&
+                       isValidRuleProposal(request.resource.data, proposalId);
+      allow update: if hasAnyRadScribeRole() &&
+                       (
+                         isSuperAdmin() ||
+                         (
+                           resource.data.scope == 'user' &&
+                           resource.data.radiologist_id == request.auth.uid &&
+                           resource.data.status == 'pending_review'
+                         )
+                       ) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'status', 'resolved_at', 'resolved_by'
+                       ]) &&
+                       areImmutableFieldsUnchanged([
+                         'proposal_id', 'cadence', 'scope', 'radiologist_id',
+                         'template_id', 'modality', 'field_id', 'rule_kind',
+                         'title', 'before_example', 'after_example',
+                         'occurrence_count', 'consistency_pct',
+                         'contributing_users', 'created_at'
+                       ]) &&
+                       isValidRuleProposalTransition() &&
+                       isValidRuleProposal(request.resource.data, proposalId);
+      allow delete: if false;
+    }
+
+    // 11. Default-Deny Catch-All (Blocks all unspecified paths & backend-only collections)
     match /{document=**} {
       allow read, write: if false;
     }

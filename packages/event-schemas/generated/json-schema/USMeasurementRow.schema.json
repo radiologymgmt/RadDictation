@@ -1,0 +1,67 @@
+{
+  "additionalProperties": false,
+  "description": "Single canonical ultrasound measurement extracted from GE LOGIQ E10 table, worksheet, or DICOM SR.",
+  "properties": {
+    "raw_label": {
+      "title": "Raw Label",
+      "type": "string"
+    },
+    "canonical_key": {
+      "title": "Canonical Key",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "number"
+    },
+    "unit": {
+      "default": "cm",
+      "enum": [
+        "cm",
+        "mm",
+        "mL",
+        "cc",
+        "cm/s",
+        "bpm",
+        "ratio"
+      ],
+      "title": "Unit",
+      "type": "string"
+    },
+    "method": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Method"
+    },
+    "page_number": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page Number",
+      "type": "integer"
+    },
+    "source": {
+      "default": "ge_logiq_e10_ocr",
+      "enum": [
+        "ge_logiq_e10_ocr",
+        "tech_worksheet",
+        "dicom_sr"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "raw_label",
+    "canonical_key",
+    "value"
+  ],
+  "title": "USMeasurementRow",
+  "type": "object"
+}

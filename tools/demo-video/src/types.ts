@@ -48,6 +48,8 @@ export interface StoryboardSpec {
   closingTitle: string;
   closingSubtitle: string;
   posterAtSec: number;
+  /** Optional localStorage key-value pairs seeded in init script before first load. */
+  initLocalStorage?: Record<string, string>;
   beats: StoryboardBeat[];
 }
 

@@ -1,70 +1,67 @@
 WEBVTT
 
-00:00:02.605 --> 00:00:05.613
+00:00:02.605 --> 00:00:05.755
 Welcome to RadDictation by RadManagement LLC.
 
-00:00:05.613 --> 00:00:12.632
-Radiologists start on a clean, distraction-free Exam Worklist with no clutter and no demo data preloaded.
+00:00:05.755 --> 00:00:21.085
+Radiologists start on a clean, distraction-free Exam Worklist displaying today's scheduled studies with modality filters, accession numbers, clinical indications, and prior study summaries—ready for immediate reporting.
 
-00:00:12.632 --> 00:00:22.725
-Uploading your reading-room CSV schedule immediately populates the day's exams with accession numbers, clinical indications, and prior study summaries.
-
-00:00:23.234 --> 00:00:29.850
+00:00:21.587 --> 00:00:28.203
 Clicking any scheduled study automatically maps its base template, patient demographics, and clinical history.
 
-00:00:29.850 --> 00:00:39.954
+00:00:28.203 --> 00:00:38.307
 Here, selecting our MRI Abdomen and Pelvis study immediately locks in the structured Abdomen and Pelvis template along with modality-matched sub-templates on the right.
 
-00:00:40.461 --> 00:00:48.497
+00:00:38.812 --> 00:00:46.848
 You can pre-select common sub-templates before opening the case, or let RadDictation automatically apply them when you speak them naturally.
 
-00:00:48.497 --> 00:00:53.261
+00:00:46.848 --> 00:00:51.612
 Let's choose Dual-Monitor capture and launch directly into the dictation workspace.
 
-00:00:53.877 --> 00:00:59.801
+00:00:52.225 --> 00:00:58.291
 Inside the workspace, the full screen is dedicated to your active report and live RIS preview.
 
-00:00:59.801 --> 00:01:13.917
+00:00:58.291 --> 00:01:12.745
 Compact bubble selectors along the top give one-click access to your microphone, diagnostic display selection, PACS markings and verified priors, and the verbatim dictation log—without stealing horizontal reading room space.
 
-00:01:14.427 --> 00:01:19.865
+00:01:13.254 --> 00:01:18.692
 Simply begin speaking naturally, even across multiple organs in a single breath.
 
-00:01:19.865 --> 00:01:37.267
+00:01:18.692 --> 00:01:36.094
 When we dictate cholelithiasis, a 1.4 centimeter right kidney angiomyolipoma, and prior splenectomy, RadDictation routes each clause to its exact anatomical section and cleanly replaces the normal baseline text while keeping every unmentioned organ intact.
 
-00:01:37.879 --> 00:01:42.130
+00:01:36.708 --> 00:01:40.959
 What about side conversation or background chatter in the reading room?
 
-00:01:42.130 --> 00:01:57.399
+00:01:40.959 --> 00:01:56.228
 If someone says 'The dog ran very fast,' RadDictation detects that it contains no clinical anatomy or radiology vocabulary and omits it completely—leaving the liver and every other report field untouched, while logging the ignored phrase for transparency.
 
-00:01:57.907 --> 00:02:05.805
+00:01:56.731 --> 00:02:04.629
 Common incidental findings can be inserted in a single click from the sub-template ribbon or triggered naturally by voice.
 
-00:02:05.805 --> 00:02:15.387
+00:02:04.629 --> 00:02:14.211
 Let's insert a standardized Simple Renal Cyst sub-template, and notice you can always press F8 or say 'Scratch that' to undo any change immediately.
 
-00:02:15.892 --> 00:02:25.083
+00:02:14.725 --> 00:02:23.759
 Whenever you need dual-monitor caliper measurements, verified prior studies, or patient sex and age adjustments, tap the PACS and Prior bubble.
 
-00:02:25.083 --> 00:02:34.532
+00:02:23.759 --> 00:02:33.045
 Captured Monitor 1 and Monitor 2 markings appear right alongside verified priors, and closing the drawer immediately restores full-width reporting.
 
-00:02:35.034 --> 00:02:37.904
+00:02:33.563 --> 00:02:36.433
 Natural voice commands accelerate sign-off.
 
-00:02:37.904 --> 00:02:47.583
+00:02:36.433 --> 00:02:46.112
 Saying 'Create Impression' synthesizes a numbered Impression draft directly from your abnormal findings inside an editable clinician review card.
 
-00:02:47.583 --> 00:02:55.794
+00:02:46.112 --> 00:02:54.323
 Once verified, say 'Accept Impression' or click Accept to populate the Impression field and clear the Pre-Sign Parity Gate.
 
-00:02:56.400 --> 00:03:06.059
+00:02:54.927 --> 00:03:04.733
 On the right, your live RIS and PACS preview renders deterministically with exact Abdomen and Pelvis section headers and zero free-form hallucinated prose.
 
-00:03:06.059 --> 00:03:10.919
+00:03:04.733 --> 00:03:09.668
 One click copies the finished report to your clipboard for immediate sign-off.
 
-00:03:10.919 --> 00:03:14.720
+00:03:09.668 --> 00:03:13.527
 Thank you for reading with RadDictation by RadManagement LLC.

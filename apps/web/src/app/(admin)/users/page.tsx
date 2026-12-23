@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { KeyRound, ShieldOff, UserPlus } from "lucide-react";
+import { Download, KeyRound, ShieldOff, UserPlus } from "lucide-react";
 import { apiFetch, type UserRole } from "@/lib/api";
 
 interface UserRecord {
@@ -89,11 +89,21 @@ export default function AdminUsersPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div>
-        <h1 className="text-xl font-bold text-white">Users, RBAC &amp; Workstation Pairing</h1>
-        <p className="text-xs text-slate-400">
-          Provision clinical roles, configure per-radiologist measurement rounding/citation formats, and issue 5-minute single-use pairing tokens.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-white">Users, RBAC &amp; Workstation Pairing</h1>
+          <p className="text-xs text-slate-400">
+            Provision clinical roles, configure per-radiologist measurement rounding/citation formats, issue 5-minute pairing tokens, or download the optional Option 2 Windows Local OCR Agent.
+          </p>
+        </div>
+        <a
+          href="/api/v1/agent/installer/windows"
+          download="RadDictation-OCR-Agent-Install.cmd"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-600/20 px-3.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-600/35"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Download Pre-Paired Windows OCR Agent
+        </a>
       </div>
 
       {issuedCode && (

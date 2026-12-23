@@ -175,6 +175,33 @@ export class DictationWsClient {
     this.sendJson({ type: "update_active_monitors", activeMonitors });
   }
 
+  ingestUsTable(rawText: string, source: "ge_logiq_e10_ocr" | "tech_worksheet" = "ge_logiq_e10_ocr", ocrLatencyMs = 0): void {
+    this.sendJson({ type: "ingest_us_table", rawText, source, ocrLatencyMs });
+  }
+
+  resolveUsDiscrepancy(flagId: string): void {
+    this.sendJson({ type: "resolve_us_discrepancy", flagId });
+  }
+
+  ingestPriorHeaders(opts: {
+    headers: Array<{ exam_name: string; date_of_service: string; modality?: string; monitor_id?: string; patient_hash?: string }>;
+    currentStudyDate?: string;
+    currentExamName?: string;
+    primaryPatientHash?: string;
+  }): void {
+    this.sendJson({
+      type: "ingest_prior_headers",
+      headers: opts.headers,
+      currentStudyDate: opts.currentStudyDate,
+      currentExamName: opts.currentExamName,
+      primaryPatientHash: opts.primaryPatientHash,
+    });
+  }
+
+  togglePriorComparison(comparisonId: string, included: boolean): void {
+    this.sendJson({ type: "toggle_prior_comparison", comparisonId, included });
+  }
+
   dispose(): void {
     this.disposed = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);

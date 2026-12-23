@@ -465,11 +465,15 @@ export const SessionDictationStateSchema = z.object({
   "style_profile": z.object({
   "profile_id": z.string().optional(),
   "radiologist_name": z.string().optional(),
-  "modality": z.enum(["ALL", "XR", "CT", "MRI", "CT_CAP"]).optional(),
+  "modality": z.enum(["ALL", "XR", "CT", "MRI", "CT_CAP", "US"]).optional(),
   "unit_rule": z.enum(["mm_under_10_cm_over", "always_mm", "always_cm"]).optional(),
+  "us_decimal_places": z.number().int().min(0).max(2).optional(),
+  "us_volume_unit": z.enum(["mL", "cc"]).optional(),
+  "comparison_date_format": z.enum(["MM/DD/YYYY", "YYYY-MM-DD", "Month DD, YYYY"]).optional(),
   "impression_format": z.enum(["numbered", "bulleted", "prose"]).optional(),
   "section_header_case": z.enum(["UPPER", "Title"]).optional(),
   "phrasing_rules": z.array(z.string()).optional(),
+  "hardcoded_replacements": z.record(z.string(), z.string()).optional(),
   "few_shot_examples": z.array(z.object({
   "narrative": z.string(),
   "field_id": z.string(),
@@ -489,12 +493,13 @@ export const SessionDictationStateSchema = z.object({
   "dimension_label": z.string().nullable().optional(),
 }).strict()).optional(),
   "source_utterance_ids": z.array(z.string()).optional(),
+  "provenance_badge": z.string().nullable().optional(),
 }).strict()).optional(),
   "utterances": z.array(z.object({
   "utterance_id": z.string().optional(),
   "text": z.string(),
   "timestamp_ms": z.number().int(),
-  "source": z.enum(["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert"]).optional(),
+  "source": z.enum(["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert", "pacs_us_table", "pacs_prior_hud"]).optional(),
   "is_fast_command": z.boolean().optional(),
   "command_action": z.string().nullable().optional(),
   "total_ms": z.number().min(0.0).optional(),
@@ -534,6 +539,37 @@ export const SessionDictationStateSchema = z.object({
   "timestamp_iso": z.string(),
   "finding_summary": z.string(),
 }).strict()).optional(),
+  "us_measurements": z.array(z.object({
+  "raw_label": z.string(),
+  "canonical_key": z.string(),
+  "value": z.number(),
+  "unit": z.enum(["cm", "mm", "mL", "cc", "cm/s", "bpm", "ratio"]).optional(),
+  "method": z.string().nullable().optional(),
+  "page_number": z.number().int().min(1).optional(),
+  "source": z.enum(["ge_logiq_e10_ocr", "tech_worksheet", "dicom_sr"]).optional(),
+}).strict()).optional(),
+  "us_pages_captured": z.array(z.number().int()).optional(),
+  "us_total_pages": z.number().int().optional(),
+  "us_discrepancies": z.array(z.object({
+  "flag_id": z.string().optional(),
+  "organ_key": z.string(),
+  "field_id": z.string(),
+  "kind": z.enum(["ellipsoid_math", "worksheet_mismatch", "plausibility"]),
+  "message": z.string(),
+  "scanner_value": z.string().nullable().optional(),
+  "comparison_value": z.string().nullable().optional(),
+  "resolved": z.boolean().optional(),
+}).strict()).optional(),
+  "prior_comparisons": z.array(z.object({
+  "comparison_id": z.string().optional(),
+  "exam_name": z.string().min(1),
+  "date_of_service": z.string().min(4),
+  "modality": z.string().nullable().optional(),
+  "monitor_id": z.string().nullable().optional(),
+  "source": z.enum(["pacs_hud", "worklist", "manual"]).optional(),
+  "included": z.boolean().optional(),
+}).strict()).optional(),
+  "cross_patient_warning": z.string().nullable().optional(),
   "drafted_impression": z.string().nullable().optional(),
   "undo_depth": z.number().int().optional(),
   "last_metrics": z.object({
@@ -582,6 +618,7 @@ export const FieldStateSchema = z.object({
   "dimension_label": z.string().nullable().optional(),
 }).strict()).optional(),
   "source_utterance_ids": z.array(z.string()).optional(),
+  "provenance_badge": z.string().nullable().optional(),
 }).strict();
 export type FieldState = z.infer<typeof FieldStateSchema>;
 
@@ -589,7 +626,7 @@ export const TranscriptUtteranceSchema = z.object({
   "utterance_id": z.string().optional(),
   "text": z.string(),
   "timestamp_ms": z.number().int(),
-  "source": z.enum(["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert"]).optional(),
+  "source": z.enum(["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert", "pacs_us_table", "pacs_prior_hud"]).optional(),
   "is_fast_command": z.boolean().optional(),
   "command_action": z.string().nullable().optional(),
   "total_ms": z.number().min(0.0).optional(),
@@ -617,6 +654,17 @@ export const PatientContextSchema = z.object({
 }).strict().nullable().optional(),
 }).strict();
 export type PatientContext = z.infer<typeof PatientContextSchema>;
+
+export const PriorComparisonEntrySchema = z.object({
+  "comparison_id": z.string().optional(),
+  "exam_name": z.string().min(1),
+  "date_of_service": z.string().min(4),
+  "modality": z.string().nullable().optional(),
+  "monitor_id": z.string().nullable().optional(),
+  "source": z.enum(["pacs_hud", "worklist", "manual"]).optional(),
+  "included": z.boolean().optional(),
+}).strict();
+export type PriorComparisonEntry = z.infer<typeof PriorComparisonEntrySchema>;
 
 export const ExamScheduleItemSchema = z.object({
   "schedule_id": z.string(),
@@ -649,11 +697,15 @@ export type ClinicalVoiceMacro = z.infer<typeof ClinicalVoiceMacroSchema>;
 export const StyleProfileSchema = z.object({
   "profile_id": z.string().optional(),
   "radiologist_name": z.string().optional(),
-  "modality": z.enum(["ALL", "XR", "CT", "MRI", "CT_CAP"]).optional(),
+  "modality": z.enum(["ALL", "XR", "CT", "MRI", "CT_CAP", "US"]).optional(),
   "unit_rule": z.enum(["mm_under_10_cm_over", "always_mm", "always_cm"]).optional(),
+  "us_decimal_places": z.number().int().min(0).max(2).optional(),
+  "us_volume_unit": z.enum(["mL", "cc"]).optional(),
+  "comparison_date_format": z.enum(["MM/DD/YYYY", "YYYY-MM-DD", "Month DD, YYYY"]).optional(),
   "impression_format": z.enum(["numbered", "bulleted", "prose"]).optional(),
   "section_header_case": z.enum(["UPPER", "Title"]).optional(),
   "phrasing_rules": z.array(z.string()).optional(),
+  "hardcoded_replacements": z.record(z.string(), z.string()).optional(),
   "few_shot_examples": z.array(z.object({
   "narrative": z.string(),
   "field_id": z.string(),
@@ -719,6 +771,96 @@ export const LatencyMetricsSchema = z.object({
   "model_used": z.string().optional(),
 }).strict();
 export type LatencyMetrics = z.infer<typeof LatencyMetricsSchema>;
+
+export const USMeasurementRowSchema = z.object({
+  "raw_label": z.string(),
+  "canonical_key": z.string(),
+  "value": z.number(),
+  "unit": z.enum(["cm", "mm", "mL", "cc", "cm/s", "bpm", "ratio"]).optional(),
+  "method": z.string().nullable().optional(),
+  "page_number": z.number().int().min(1).optional(),
+  "source": z.enum(["ge_logiq_e10_ocr", "tech_worksheet", "dicom_sr"]).optional(),
+}).strict();
+export type USMeasurementRow = z.infer<typeof USMeasurementRowSchema>;
+
+export const USDiscrepancyFlagSchema = z.object({
+  "flag_id": z.string().optional(),
+  "organ_key": z.string(),
+  "field_id": z.string(),
+  "kind": z.enum(["ellipsoid_math", "worksheet_mismatch", "plausibility"]),
+  "message": z.string(),
+  "scanner_value": z.string().nullable().optional(),
+  "comparison_value": z.string().nullable().optional(),
+  "resolved": z.boolean().optional(),
+}).strict();
+export type USDiscrepancyFlag = z.infer<typeof USDiscrepancyFlagSchema>;
+
+export const USMeasurementBatchEventSchema = z.object({
+  "batch_id": z.string().optional(),
+  "vendor": z.literal("GE_LOGIQ_E10").optional(),
+  "source": z.enum(["ge_logiq_e10_ocr", "tech_worksheet", "dicom_sr"]).optional(),
+  "page_number": z.number().int().min(1).optional(),
+  "total_pages": z.number().int().min(1).optional(),
+  "series_label": z.string().nullable().optional(),
+  "image_label": z.string().nullable().optional(),
+  "rows": z.array(z.object({
+  "raw_label": z.string(),
+  "canonical_key": z.string(),
+  "value": z.number(),
+  "unit": z.enum(["cm", "mm", "mL", "cc", "cm/s", "bpm", "ratio"]).optional(),
+  "method": z.string().nullable().optional(),
+  "page_number": z.number().int().min(1).optional(),
+  "source": z.enum(["ge_logiq_e10_ocr", "tech_worksheet", "dicom_sr"]).optional(),
+}).strict()).optional(),
+  "ocr_latency_ms": z.number().min(0.0).optional(),
+}).strict();
+export type USMeasurementBatchEvent = z.infer<typeof USMeasurementBatchEventSchema>;
+
+export const FieldDiffItemSchema = z.object({
+  "field_id": z.string(),
+  "initial_text": z.string(),
+  "final_text": z.string(),
+  "edit_type": z.enum(["phrasing", "rounding", "unit", "structure", "addition"]).optional(),
+}).strict();
+export type FieldDiffItem = z.infer<typeof FieldDiffItemSchema>;
+
+export const ReportDiffRecordSchema = z.object({
+  "diff_id": z.string().optional(),
+  "session_id": z.string(),
+  "radiologist_id": z.string(),
+  "template_id": z.string(),
+  "modality": z.string(),
+  "signed_at": z.string().nullable().optional(),
+  "field_diffs": z.array(z.object({
+  "field_id": z.string(),
+  "initial_text": z.string(),
+  "final_text": z.string(),
+  "edit_type": z.enum(["phrasing", "rounding", "unit", "structure", "addition"]).optional(),
+}).strict()).optional(),
+}).strict();
+export type ReportDiffRecord = z.infer<typeof ReportDiffRecordSchema>;
+
+export const RuleProposalSchema = z.object({
+  "proposal_id": z.string().optional(),
+  "cadence": z.enum(["weekly", "monthly", "quarterly"]).optional(),
+  "scope": z.enum(["user", "practice"]).optional(),
+  "radiologist_id": z.string().nullable().optional(),
+  "template_id": z.string().nullable().optional(),
+  "modality": z.string().optional(),
+  "field_id": z.string().nullable().optional(),
+  "rule_kind": z.enum(["phrasing_replace", "rounding_unit", "sub_template", "template_baseline", "hygiene_archive"]).optional(),
+  "title": z.string(),
+  "before_example": z.string(),
+  "after_example": z.string(),
+  "occurrence_count": z.number().int().min(1).optional(),
+  "consistency_pct": z.number().min(0.0).max(100.0).optional(),
+  "contributing_users": z.array(z.string()).optional(),
+  "status": z.enum(["pending_review", "approved", "dismissed", "rolled_back"]).optional(),
+  "created_at": z.string().nullable().optional(),
+  "resolved_at": z.string().nullable().optional(),
+  "resolved_by": z.string().nullable().optional(),
+}).strict();
+export type RuleProposal = z.infer<typeof RuleProposalSchema>;
 
 export const SuggestionRecordSchema = z.object({
   "suggestion_id": z.string().optional(),

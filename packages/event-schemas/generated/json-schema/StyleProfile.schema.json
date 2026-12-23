@@ -43,7 +43,8 @@
         "XR",
         "CT",
         "MRI",
-        "CT_CAP"
+        "CT_CAP",
+        "US"
       ],
       "title": "Modality",
       "type": "string"
@@ -56,6 +57,32 @@
         "always_cm"
       ],
       "title": "Unit Rule",
+      "type": "string"
+    },
+    "us_decimal_places": {
+      "default": 1,
+      "maximum": 2,
+      "minimum": 0,
+      "title": "Us Decimal Places",
+      "type": "integer"
+    },
+    "us_volume_unit": {
+      "default": "mL",
+      "enum": [
+        "mL",
+        "cc"
+      ],
+      "title": "Us Volume Unit",
+      "type": "string"
+    },
+    "comparison_date_format": {
+      "default": "MM/DD/YYYY",
+      "enum": [
+        "MM/DD/YYYY",
+        "YYYY-MM-DD",
+        "Month DD, YYYY"
+      ],
+      "title": "Comparison Date Format",
       "type": "string"
     },
     "impression_format": {
@@ -83,6 +110,13 @@
       },
       "title": "Phrasing Rules",
       "type": "array"
+    },
+    "hardcoded_replacements": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Hardcoded Replacements",
+      "type": "object"
     },
     "few_shot_examples": {
       "items": {

@@ -142,6 +142,18 @@
           },
           "title": "Source Utterance Ids",
           "type": "array"
+        },
+        "provenance_badge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provenance Badge"
         }
       },
       "required": [
@@ -368,6 +380,71 @@
       "title": "PatientContext",
       "type": "object"
     },
+    "PriorComparisonEntry": {
+      "additionalProperties": false,
+      "description": "Prior or companion study extracted verbatim from PACS viewport headers (Exam Name + Date of Service).",
+      "properties": {
+        "comparison_id": {
+          "title": "Comparison Id",
+          "type": "string"
+        },
+        "exam_name": {
+          "minLength": 1,
+          "title": "Exam Name",
+          "type": "string"
+        },
+        "date_of_service": {
+          "minLength": 4,
+          "title": "Date Of Service",
+          "type": "string"
+        },
+        "modality": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Modality"
+        },
+        "monitor_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Monitor Id"
+        },
+        "source": {
+          "default": "pacs_hud",
+          "enum": [
+            "pacs_hud",
+            "worklist",
+            "manual"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "included": {
+          "default": true,
+          "title": "Included",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "exam_name",
+        "date_of_service"
+      ],
+      "title": "PriorComparisonEntry",
+      "type": "object"
+    },
     "PriorStudySummary": {
       "additionalProperties": false,
       "properties": {
@@ -526,7 +603,8 @@
             "XR",
             "CT",
             "MRI",
-            "CT_CAP"
+            "CT_CAP",
+            "US"
           ],
           "title": "Modality",
           "type": "string"
@@ -539,6 +617,32 @@
             "always_cm"
           ],
           "title": "Unit Rule",
+          "type": "string"
+        },
+        "us_decimal_places": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Us Decimal Places",
+          "type": "integer"
+        },
+        "us_volume_unit": {
+          "default": "mL",
+          "enum": [
+            "mL",
+            "cc"
+          ],
+          "title": "Us Volume Unit",
+          "type": "string"
+        },
+        "comparison_date_format": {
+          "default": "MM/DD/YYYY",
+          "enum": [
+            "MM/DD/YYYY",
+            "YYYY-MM-DD",
+            "Month DD, YYYY"
+          ],
+          "title": "Comparison Date Format",
           "type": "string"
         },
         "impression_format": {
@@ -566,6 +670,13 @@
           },
           "title": "Phrasing Rules",
           "type": "array"
+        },
+        "hardcoded_replacements": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Hardcoded Replacements",
+          "type": "object"
         },
         "few_shot_examples": {
           "items": {
@@ -660,7 +771,9 @@
             "sample_case",
             "voice_macro",
             "prior_compare",
-            "guideline_insert"
+            "guideline_insert",
+            "pacs_us_table",
+            "pacs_prior_hud"
           ],
           "title": "Source",
           "type": "string"
@@ -695,6 +808,141 @@
       ],
       "title": "TranscriptUtterance",
       "type": "object"
+    },
+    "USDiscrepancyFlag": {
+      "additionalProperties": false,
+      "description": "Non-blocking mathematical or scanner-vs-worksheet discrepancy alert (Strictly Non-SaMD).",
+      "properties": {
+        "flag_id": {
+          "title": "Flag Id",
+          "type": "string"
+        },
+        "organ_key": {
+          "title": "Organ Key",
+          "type": "string"
+        },
+        "field_id": {
+          "title": "Field Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "ellipsoid_math",
+            "worksheet_mismatch",
+            "plausibility"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "scanner_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scanner Value"
+        },
+        "comparison_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comparison Value"
+        },
+        "resolved": {
+          "default": false,
+          "title": "Resolved",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "organ_key",
+        "field_id",
+        "kind",
+        "message"
+      ],
+      "title": "USDiscrepancyFlag",
+      "type": "object"
+    },
+    "USMeasurementRow": {
+      "additionalProperties": false,
+      "description": "Single canonical ultrasound measurement extracted from GE LOGIQ E10 table, worksheet, or DICOM SR.",
+      "properties": {
+        "raw_label": {
+          "title": "Raw Label",
+          "type": "string"
+        },
+        "canonical_key": {
+          "title": "Canonical Key",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "default": "cm",
+          "enum": [
+            "cm",
+            "mm",
+            "mL",
+            "cc",
+            "cm/s",
+            "bpm",
+            "ratio"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "page_number": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Page Number",
+          "type": "integer"
+        },
+        "source": {
+          "default": "ge_logiq_e10_ocr",
+          "enum": [
+            "ge_logiq_e10_ocr",
+            "tech_worksheet",
+            "dicom_sr"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw_label",
+        "canonical_key",
+        "value"
+      ],
+      "title": "USMeasurementRow",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -705,7 +953,7 @@
       "type": "string"
     },
     "template_id": {
-      "default": "ct_cap_default",
+      "default": "mri_abdomen_pelvis",
       "title": "Template Id",
       "type": "string"
     },
@@ -756,6 +1004,51 @@
       },
       "title": "Critical Comms",
       "type": "array"
+    },
+    "us_measurements": {
+      "items": {
+        "$ref": "#/$defs/USMeasurementRow"
+      },
+      "title": "Us Measurements",
+      "type": "array"
+    },
+    "us_pages_captured": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Us Pages Captured",
+      "type": "array"
+    },
+    "us_total_pages": {
+      "default": 0,
+      "title": "Us Total Pages",
+      "type": "integer"
+    },
+    "us_discrepancies": {
+      "items": {
+        "$ref": "#/$defs/USDiscrepancyFlag"
+      },
+      "title": "Us Discrepancies",
+      "type": "array"
+    },
+    "prior_comparisons": {
+      "items": {
+        "$ref": "#/$defs/PriorComparisonEntry"
+      },
+      "title": "Prior Comparisons",
+      "type": "array"
+    },
+    "cross_patient_warning": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cross Patient Warning"
     },
     "drafted_impression": {
       "anyOf": [

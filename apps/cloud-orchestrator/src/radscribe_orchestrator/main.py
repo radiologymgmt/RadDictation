@@ -17,6 +17,7 @@ from typing import Any, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 from radscribe_schemas import (
     AuditLogEntry,
@@ -58,6 +59,11 @@ from .clinical.interop import (
     deidentify_prior_reports_in_memory,
     serialize_fhir_diagnostic_report,
     serialize_hl7_oru_r01,
+)
+from .clinical.learning_engine import (
+    build_deidentified_report_diff,
+    resolve_rule_proposal,
+    run_cadence_diff_review,
 )
 from .clinical.session_engine import DictationSessionEngine
 from .clinical.templates import CLINICAL_TEMPLATES, get_clinical_template
@@ -195,6 +201,31 @@ class SuggestionCreateRequest(BaseModel):
     title: str = Field(..., min_length=3, max_length=160)
     description: str = Field(..., min_length=5, max_length=4000)
     page_context: Optional[str] = Field(default=None, max_length=120)
+
+
+class USMeasurementsIngestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    raw_text: str = Field(..., min_length=1)
+    source: str = Field(default="ge_logiq_e10_ocr")
+    ocr_latency_ms: float = Field(default=0.0, ge=0.0)
+
+
+class PriorHeadersIngestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    headers: list[dict[str, str]] = Field(default_factory=list)
+    current_study_date: Optional[str] = None
+    current_exam_name: Optional[str] = None
+    primary_patient_hash: Optional[str] = None
+
+
+class ReportDiffCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str
+    radiologist_id: Optional[str] = None
+    template_id: str
+    modality: str = "US"
+    initial_fields: dict[str, str] = Field(default_factory=dict)
+    final_fields: dict[str, str] = Field(default_factory=dict)
 
 
 def create_app(
@@ -375,6 +406,61 @@ def create_app(
         store.save_paired_device(workstation_id, rec)
         _audit(principal, "workstation.device_revoked", details={"workstation_id": workstation_id})
         return rec
+
+    @app.get("/api/v1/agent/installer/windows", response_class=PlainTextResponse)
+    def download_windows_agent_installer(
+        workstation_label: str = "Reading Room Workstation",
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> PlainTextResponse:
+        """Option 2: 1-click pre-paired per-user Windows Local OCR Agent installer (no Admin UAC required)."""
+        token = issue_pairing_token(
+            store=store,
+            user_id=principal.user_id,
+            workstation_label=workstation_label,
+            ttl_minutes=15,
+        )
+        _audit(
+            principal,
+            "workstation.installer_downloaded",
+            details={"code": token.code, "workstation_label": workstation_label},
+        )
+        script = "\r\n".join(
+            [
+                "@echo off",
+                "setlocal enabledelayedexpansion",
+                "title RadDictation Local OCR Agent Installer (Per-User, Zero Admin)",
+                "echo =====================================================================",
+                "echo  RadDictation by RadManagement LLC - Local PACS OCR Agent Installer",
+                "echo  Installs locally to %%LOCALAPPDATA%%\\RadDictationAgent (No Admin UAC)",
+                "echo =====================================================================",
+                "set INSTALL_DIR=%LOCALAPPDATA%\\RadDictationAgent",
+                "if not exist \"%INSTALL_DIR%\" mkdir \"%INSTALL_DIR%\"",
+                f"echo AGENT_PAIRING_CODE={token.code}> \"%INSTALL_DIR%\\agent.env\"",
+                "echo AGENT_WS_HOST=127.0.0.1>> \"%INSTALL_DIR%\\agent.env\"",
+                "echo AGENT_WS_PORT=8765>> \"%INSTALL_DIR%\\agent.env\"",
+                f"echo AGENT_WORKSTATION_LABEL={workstation_label}>> \"%INSTALL_DIR%\\agent.env\"",
+                "echo.",
+                "echo [1/3] Checking local Python runtime...",
+                "where python >nul 2>&1 || (",
+                "  echo Python 3.11+ not found. Please install Python or use the clinic IT EXE package.",
+                "  pause",
+                "  exit /b 1",
+                ")",
+                "echo [2/3] Creating isolated virtual environment and installing RapidOCR ONNX...",
+                "if not exist \"%INSTALL_DIR%\\.venv\" python -m venv \"%INSTALL_DIR%\\.venv\"",
+                "\"%INSTALL_DIR%\\.venv\\Scripts\\python.exe\" -m pip install --quiet --upgrade pip rapidocr-onnxruntime pillow numpy websockets pydantic",
+                "echo [3/3] Configuration saved with 15-minute pairing token %token%.",
+                f"echo Pairing Code: {token.code}",
+                "echo To enable auto-start on login, copy start_agent.cmd into shell:startup.",
+                "echo Ready! Click 'Agent' in RadDictation to connect ws://127.0.0.1:8765/ws.",
+                "pause",
+            ]
+        )
+        return PlainTextResponse(
+            content=script,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="RadDictation-OCR-Agent-Install.cmd"'},
+        )
 
     # --- Sessions & Live Markings ---
     @app.post("/api/v1/sessions")
@@ -962,6 +1048,7 @@ def create_app(
             patient_context=state.patient_context,
             critical_comms=state.critical_comms,
             accession_override=payload.accessionNumber,
+            prior_comparisons=state.prior_comparisons,
         )
         _audit(principal, "interop.hl7_exported", session_id=payload.sessionId, details={"template_id": tpl.template_id})
         return {"hl7": hl7}
@@ -979,9 +1066,125 @@ def create_app(
             style_profile=state.style_profile,
             patient_context=state.patient_context,
             critical_comms=state.critical_comms,
+            prior_comparisons=state.prior_comparisons,
         )
         _audit(principal, "interop.fhir_exported", session_id=payload.sessionId, details={"template_id": tpl.template_id})
         return {"fhir": fhir}
+
+    # --- GE LOGIQ E10 Ultrasound Measurements, Verbatim Prior Headers & Cadence Learning ---
+    @app.post("/api/v1/sessions/{session_id}/us-measurements")
+    def ingest_session_us_measurements(
+        session_id: str,
+        payload: USMeasurementsIngestRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        state = dictation_engine.ingest_us_measurements(
+            session_id=session_id,
+            raw_text=payload.raw_text,
+            source=payload.source,
+            ocr_latency_ms=payload.ocr_latency_ms,
+        )
+        _audit(
+            principal,
+            "us.measurements_imported",
+            session_id=session_id,
+            details={"source": payload.source, "count": len(state.us_measurements), "pages": state.us_pages_captured},
+        )
+        return dictation_engine.serialize_sync_payload(state)
+
+    @app.post("/api/v1/sessions/{session_id}/prior-headers")
+    def ingest_session_prior_headers(
+        session_id: str,
+        payload: PriorHeadersIngestRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        state = dictation_engine.ingest_prior_comparison_headers(
+            session_id=session_id,
+            headers=payload.headers,
+            current_study_date=payload.current_study_date,
+            current_exam_name=payload.current_exam_name,
+            primary_patient_hash=payload.primary_patient_hash,
+        )
+        _audit(
+            principal,
+            "prior.headers_imported",
+            session_id=session_id,
+            details={"count": len(state.prior_comparisons), "cross_patient_warning": state.cross_patient_warning},
+        )
+        return dictation_engine.serialize_sync_payload(state)
+
+    @app.post("/api/v1/learning/diffs")
+    def record_signoff_diff(
+        payload: ReportDiffCreateRequest,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        rad_id = payload.radiologist_id or principal.user_id
+        diff = build_deidentified_report_diff(
+            session_id=payload.session_id,
+            radiologist_id=rad_id,
+            template_id=payload.template_id,
+            modality=payload.modality,
+            initial_fields=payload.initial_fields,
+            final_fields=payload.final_fields,
+        )
+        if diff is None:
+            return {"recorded": False, "diff": None}
+        store.save_report_diff(diff)
+        _audit(
+            principal,
+            "learning.diff_recorded",
+            session_id=payload.session_id,
+            details={"diff_id": diff.diff_id, "field_count": len(diff.field_diffs), "template_id": payload.template_id},
+        )
+        return {"recorded": True, "diff": diff.model_dump(mode="json")}
+
+    @app.get("/api/v1/learning/diffs")
+    def list_signoff_diffs(
+        limit: int = 100,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> list[dict[str, Any]]:
+        return [d.model_dump(mode="json") for d in store.list_report_diffs(limit=limit)]
+
+    @app.post("/api/v1/learning/review/{cadence}")
+    def trigger_cadence_review(
+        cadence: str,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        if cadence not in ("weekly", "monthly", "quarterly"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="cadence must be weekly, monthly, or quarterly")
+        created = run_cadence_diff_review(store=store, cadence=cadence)  # type: ignore[arg-type]
+        _audit(principal, f"learning.review_{cadence}", details={"proposals_created": len(created)})
+        return {"cadence": cadence, "created": [p.model_dump(mode="json") for p in created]}
+
+    @app.get("/api/v1/learning/proposals")
+    def list_learning_proposals(
+        limit: int = 100,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> list[dict[str, Any]]:
+        return [p.model_dump(mode="json") for p in store.list_rule_proposals(limit=limit)]
+
+    @app.post("/api/v1/learning/proposals/{proposal_id}/{action}")
+    def resolve_learning_proposal(
+        proposal_id: str,
+        action: str,
+        principal: AuthenticatedPrincipal = Depends(any_clinician),
+    ) -> dict[str, Any]:
+        if action not in ("approve", "dismiss", "rollback"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="action must be approve, dismiss, or rollback")
+        updated = resolve_rule_proposal(
+            store=store,
+            proposal_id=proposal_id,
+            action=action,  # type: ignore[arg-type]
+            actor_user_id=principal.user_id,
+        )
+        if updated is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule proposal not found")
+        _audit(
+            principal,
+            f"learning.proposal_{action}",
+            details={"proposal_id": proposal_id, "scope": updated.scope, "cadence": updated.cadence},
+        )
+        return updated.model_dump(mode="json")
 
     @app.websocket("/ws/dictation")
     async def dictation_websocket(websocket: WebSocket) -> None:
@@ -1115,6 +1318,36 @@ def create_app(
                 elif mtype == "update_active_monitors":
                     mons = [str(x) for x in (data.get("activeMonitors") or ["monitor_1", "monitor_2"])]
                     state = dictation_engine.update_active_monitors(active_session_id, mons)
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "ingest_us_table":
+                    state = dictation_engine.ingest_us_measurements(
+                        session_id=active_session_id,
+                        raw_text=str(data.get("rawText") or ""),
+                        source=str(data.get("source") or "ge_logiq_e10_ocr"),
+                        ocr_latency_ms=float(data.get("ocrLatencyMs") or 0.0),
+                    )
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "resolve_us_discrepancy":
+                    state = dictation_engine.resolve_us_discrepancy(
+                        active_session_id, str(data.get("flagId") or "")
+                    )
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "ingest_prior_headers":
+                    headers = data.get("headers") if isinstance(data.get("headers"), list) else []
+                    state = dictation_engine.ingest_prior_comparison_headers(
+                        session_id=active_session_id,
+                        headers=[h for h in headers if isinstance(h, dict)],
+                        current_study_date=data.get("currentStudyDate"),
+                        current_exam_name=data.get("currentExamName"),
+                        primary_patient_hash=data.get("primaryPatientHash"),
+                    )
+                    await websocket.send_json(dictation_engine.serialize_sync_payload(state))
+                elif mtype == "toggle_prior_comparison":
+                    state = dictation_engine.toggle_prior_comparison(
+                        active_session_id,
+                        str(data.get("comparisonId") or ""),
+                        bool(data.get("included", True)),
+                    )
                     await websocket.send_json(dictation_engine.serialize_sync_payload(state))
         except WebSocketDisconnect:
             return

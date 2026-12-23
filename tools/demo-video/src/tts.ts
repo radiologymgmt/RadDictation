@@ -16,6 +16,16 @@ const CHIRP3_VOICE_MAP: Record<VoicePersona, string> = {
   Charon: "en-US-Chirp3-HD-Charon",
 };
 
+/**
+ * Adjust radiology acronyms for natural spoken pronunciation in TTS only
+ * (closed captions .srt/.vtt retain proper clinical spelling: PACS, RIS).
+ */
+function applyClinicalPronunciation(text: string): string {
+  return text
+    .replace(/\bPACS\b/g, "Packs")
+    .replace(/\bRIS\b/g, "Riss");
+}
+
 let cachedAccessToken: { token: string; fetchedAt: number } | null = null;
 let geminiTtsDisabled = false;
 
@@ -191,9 +201,10 @@ export async function synthesizeBeatAudios(
   const results = new Map<string, SynthesizedBeatAudio>();
 
   for (const beat of beats) {
+    const spokenText = applyClinicalPronunciation(beat.narration.trim());
     const hash = crypto
       .createHash("sha256")
-      .update(`${voice}::${beat.narration.trim()}`)
+      .update(`${voice}::${spokenText}`)
       .digest("hex")
       .slice(0, 16);
     const wavPath = path.join(cacheDir, `${beat.id}_${voice.toLowerCase()}_${hash}.wav`);
@@ -203,7 +214,7 @@ export async function synthesizeBeatAudios(
       let wavBytes: Buffer | null = null;
       if (process.env.GEMINI_API_KEY?.trim() && !geminiTtsDisabled) {
         try {
-          wavBytes = await synthesizeWithGeminiTts(beat.narration, voice);
+          wavBytes = await synthesizeWithGeminiTts(spokenText, voice);
           provider = "gemini-3.8-flash-tts";
         } catch (err) {
           console.warn(
@@ -213,7 +224,7 @@ export async function synthesizeBeatAudios(
         }
       }
       if (!wavBytes) {
-        wavBytes = await synthesizeWithCloudTtsChirp3(beat.narration, voice);
+        wavBytes = await synthesizeWithCloudTtsChirp3(spokenText, voice);
         provider = CHIRP3_VOICE_MAP[voice];
       }
       fs.writeFileSync(wavPath, wavBytes);

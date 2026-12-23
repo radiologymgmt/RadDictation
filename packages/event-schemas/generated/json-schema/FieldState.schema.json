@@ -87,6 +87,18 @@
       },
       "title": "Source Utterance Ids",
       "type": "array"
+    },
+    "provenance_badge": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Provenance Badge"
     }
   },
   "required": [

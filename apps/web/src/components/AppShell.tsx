@@ -146,6 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/datasets", label: "Prior Datasets", icon: Database },
     { href: "/templates", label: "Base Templates", icon: FileText },
     { href: "/profiler", label: "Style Profiler", icon: Sparkles },
+    { href: "/learning", label: "Learning & Rules", icon: Activity },
     { href: "/interop", label: "HL7 / FHIR", icon: FileCode2 },
     { href: "/modalities", label: "Modalities & HUD", icon: Cpu },
     { href: "/users", label: "Users & Pairing", icon: Sliders },

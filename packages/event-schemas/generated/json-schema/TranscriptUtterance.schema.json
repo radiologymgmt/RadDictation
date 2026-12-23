@@ -21,7 +21,9 @@
         "sample_case",
         "voice_macro",
         "prior_compare",
-        "guideline_insert"
+        "guideline_insert",
+        "pacs_us_table",
+        "pacs_prior_hud"
       ],
       "title": "Source",
       "type": "string"

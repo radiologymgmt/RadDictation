@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "USMeasurementRow": {
+      "additionalProperties": false,
+      "description": "Single canonical ultrasound measurement extracted from GE LOGIQ E10 table, worksheet, or DICOM SR.",
+      "properties": {
+        "raw_label": {
+          "title": "Raw Label",
+          "type": "string"
+        },
+        "canonical_key": {
+          "title": "Canonical Key",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "default": "cm",
+          "enum": [
+            "cm",
+            "mm",
+            "mL",
+            "cc",
+            "cm/s",
+            "bpm",
+            "ratio"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "page_number": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Page Number",
+          "type": "integer"
+        },
+        "source": {
+          "default": "ge_logiq_e10_ocr",
+          "enum": [
+            "ge_logiq_e10_ocr",
+            "tech_worksheet",
+            "dicom_sr"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw_label",
+        "canonical_key",
+        "value"
+      ],
+      "title": "USMeasurementRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Batch of de-identified GE LOGIQ E10 ultrasound measurements from a PACS viewport or worksheet.",
+  "properties": {
+    "batch_id": {
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "vendor": {
+      "const": "GE_LOGIQ_E10",
+      "default": "GE_LOGIQ_E10",
+      "title": "Vendor",
+      "type": "string"
+    },
+    "source": {
+      "default": "ge_logiq_e10_ocr",
+      "enum": [
+        "ge_logiq_e10_ocr",
+        "tech_worksheet",
+        "dicom_sr"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "page_number": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page Number",
+      "type": "integer"
+    },
+    "total_pages": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Total Pages",
+      "type": "integer"
+    },
+    "series_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Series Label"
+    },
+    "image_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Label"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/USMeasurementRow"
+      },
+      "title": "Rows",
+      "type": "array"
+    },
+    "ocr_latency_ms": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "title": "Ocr Latency Ms",
+      "type": "number"
+    }
+  },
+  "title": "USMeasurementBatchEvent",
+  "type": "object"
+}

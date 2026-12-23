@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "description": "De-identified draft-to-final edit captured on report sign-off/copy.",
+  "properties": {
+    "field_id": {
+      "title": "Field Id",
+      "type": "string"
+    },
+    "initial_text": {
+      "title": "Initial Text",
+      "type": "string"
+    },
+    "final_text": {
+      "title": "Final Text",
+      "type": "string"
+    },
+    "edit_type": {
+      "default": "phrasing",
+      "enum": [
+        "phrasing",
+        "rounding",
+        "unit",
+        "structure",
+        "addition"
+      ],
+      "title": "Edit Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "field_id",
+    "initial_text",
+    "final_text"
+  ],
+  "title": "FieldDiffItem",
+  "type": "object"
+}

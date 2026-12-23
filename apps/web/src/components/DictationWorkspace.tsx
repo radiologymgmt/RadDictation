@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   CheckSquare,
   Copy,
+  Download,
   GitCompareArrows,
   Layers,
   Link2,
@@ -24,6 +25,7 @@ import {
   PlusCircle,
   RefreshCw,
   RotateCcw,
+  ScanLine,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -43,6 +45,7 @@ import {
   type PriorMarkingDto,
   type QAFlagDto,
 } from "@/lib/api";
+import { BrowserPacsOcrController, type BrowserOcrScanResult } from "@/lib/clinical/browserPacsOcr";
 import { BrowserSpeechController } from "@/lib/clinical/browserSpeech";
 import { DictationWsClient } from "@/lib/clinical/dictationWs";
 import {
@@ -72,10 +75,13 @@ import type {
   LatencyMetrics,
   ParityIssue,
   PatientContext,
+  PriorComparisonEntry,
   SafetyFlag,
   SessionSyncPayload,
   StyleProfile,
   TranscriptUtterance,
+  USDiscrepancyFlag,
+  USMeasurementRow,
 } from "@/lib/clinical/types";
 import { ClinicalHardwareController } from "@/lib/clinical/webHidControls";
 import { consumePendingLaunch, loadSavedWorklist, saveWorklist } from "@/lib/clinical/worklistStore";
@@ -113,6 +119,13 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   const [appliedMacroLabels, setAppliedMacroLabels] = useState<string[]>([]);
   const [parityIssues, setParityIssues] = useState<ParityIssue[]>([]);
   const [criticalComms, setCriticalComms] = useState<CriticalCommunicationLog[]>([]);
+  const [usMeasurements, setUsMeasurements] = useState<USMeasurementRow[]>([]);
+  const [usPagesCaptured, setUsPagesCaptured] = useState<number[]>([]);
+  const [usTotalPages, setUsTotalPages] = useState<number>(0);
+  const [usDiscrepancies, setUsDiscrepancies] = useState<USDiscrepancyFlag[]>([]);
+  const [priorComparisons, setPriorComparisons] = useState<PriorComparisonEntry[]>([]);
+  const [crossPatientWarning, setCrossPatientWarning] = useState<string | null>(null);
+  const [usPasteText, setUsPasteText] = useState("");
   const [draftedImpression, setDraftedImpression] = useState<string | null>(null);
   const [draftEdit, setDraftEdit] = useState("");
   const [canUndo, setCanUndo] = useState(false);
@@ -136,6 +149,9 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
 
   // --- Dual-Monitor PACS Agent (opt-in) & Markings / Verified Priors ---
   const [loopbackState, setLoopbackState] = useState<LoopbackConnectionState>("offline");
+  const [ocrMode, setOcrMode] = useState<"browser" | "desktop_agent">("browser");
+  const [browserShareActive, setBrowserShareActive] = useState(false);
+  const [browserOcrBusy, setBrowserOcrBusy] = useState(false);
   const [monitorMode, setMonitorMode] = useState<MonitorSelectionMode>("both");
   const [, setDetectedMonitors] = useState<AgentMonitorInfo[]>([
     { monitor_id: "monitor_1", os_index: 1, label: "Monitor 1", left: 0, top: 0, width: 1920, height: 1080, dpi_scale: 1.0, is_primary: true },
@@ -175,6 +191,7 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   const speechRef = useRef<BrowserSpeechController | null>(null);
   const hidRef = useRef<ClinicalHardwareController | null>(null);
   const loopbackRef = useRef<LoopbackAgentClient | null>(null);
+  const browserOcrRef = useRef<BrowserPacsOcrController | null>(null);
   const autoStartAttemptedRef = useRef(false);
 
   const activeTemplate = useMemo(
@@ -193,8 +210,8 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   );
 
   const { plainText, lines: renderedLines } = useMemo(
-    () => renderPlainTextReport(activeTemplate, fields, styleProfile, patientContext, criticalComms),
-    [activeTemplate, fields, styleProfile, patientContext, criticalComms]
+    () => renderPlainTextReport(activeTemplate, fields, styleProfile, patientContext, criticalComms, priorComparisons),
+    [activeTemplate, fields, styleProfile, patientContext, criticalComms, priorComparisons]
   );
 
   const editor = useEditor({
@@ -305,6 +322,12 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
         if (payload.macros && payload.macros.length > 0) setMacros(payload.macros);
         setParityIssues(payload.parityIssues || []);
         setCriticalComms(payload.criticalComms || []);
+        setUsMeasurements(payload.usMeasurements || []);
+        setUsPagesCaptured(payload.usPagesCaptured || []);
+        setUsTotalPages(payload.usTotalPages || 0);
+        setUsDiscrepancies(payload.usDiscrepancies || []);
+        setPriorComparisons(payload.priorComparisons || []);
+        setCrossPatientWarning(payload.crossPatientWarning ?? null);
         setDraftedImpression(payload.draftedImpression ?? null);
         setCanUndo(payload.canUndo);
         setLastMetrics(payload.lastMetrics);
@@ -502,11 +525,91 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   }, []);
 
   useEffect(() => {
+    browserOcrRef.current = new BrowserPacsOcrController();
     return () => {
       loopbackRef.current?.disconnect();
       loopbackRef.current = null;
+      void browserOcrRef.current?.dispose();
+      browserOcrRef.current = null;
     };
   }, []);
+
+  const handleBrowserOcrResult = useCallback(
+    (res: BrowserOcrScanResult) => {
+      setLastOcrLatencyMs(res.ocrLatencyMs);
+      if (res.isGeLogiqTable) {
+        wsRef.current?.ingestUsTable(res.rawText, "ge_logiq_e10_ocr", res.ocrLatencyMs);
+        setStatusNote(`In-browser OCR imported GE LOGIQ E10 measurements (${res.ocrLatencyMs} ms)`);
+      } else if (res.priorHeaders.length > 0) {
+        wsRef.current?.ingestPriorHeaders({
+          headers: res.priorHeaders,
+          currentStudyDate: new Date().toISOString().slice(0, 10),
+          currentExamName: activeTemplate.name,
+        });
+        setStatusNote(`In-browser OCR added verbatim PACS comparison (${res.ocrLatencyMs} ms)`);
+      }
+    },
+    [activeTemplate.name]
+  );
+
+  const handleToggleBrowserPacsOcr = useCallback(async () => {
+    const ctrl = browserOcrRef.current;
+    if (!ctrl) return;
+    if (ctrl.isSharing()) {
+      ctrl.stopScreenShare();
+      setBrowserShareActive(false);
+      setStatusNote("In-browser PACS screen watch stopped");
+      return;
+    }
+    setErrorMessage(null);
+    setOcrMode("browser");
+    try {
+      const ok = await ctrl.startScreenShare(() => setBrowserShareActive(false));
+      if (!ok) {
+        setErrorMessage("In-browser screen capture is not supported in this browser. Try uploading a screenshot or installing Option 2 Desktop Agent.");
+        return;
+      }
+      setBrowserShareActive(true);
+      setBrowserOcrBusy(true);
+      setStatusNote("In-browser local OCR active (Zero PHI egress) — scanning PACS display...");
+      const first = await ctrl.scanCurrentScreenFrame("browser_share", false);
+      setBrowserOcrBusy(false);
+      if (first) handleBrowserOcrResult(first);
+      ctrl.startAutoWatch(handleBrowserOcrResult, 1800, "browser_share");
+    } catch (err) {
+      setBrowserOcrBusy(false);
+      setBrowserShareActive(false);
+      if (err instanceof Error && !err.message.toLowerCase().includes("cancel")) {
+        setErrorMessage(err.message);
+      }
+    }
+  }, [handleBrowserOcrResult]);
+
+  const handleUploadUsScreenshot = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      const ctrl = browserOcrRef.current;
+      if (!file || !ctrl) return;
+      setBrowserOcrBusy(true);
+      setStatusNote("Masking PHI banners & running local WebAssembly OCR in-browser...");
+      try {
+        const res = await ctrl.scanImageFile(file, "uploaded_screenshot");
+        if (res) {
+          handleBrowserOcrResult(res);
+          if (!res.isGeLogiqTable && res.priorHeaders.length === 0) {
+            setUsPasteText(res.rawText);
+            setStatusNote(`Local OCR extracted text (${res.ocrLatencyMs} ms) — review or click Import GE Table`);
+          }
+        }
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "Local screenshot OCR failed");
+      } finally {
+        setBrowserOcrBusy(false);
+        e.target.value = "";
+      }
+    },
+    [handleBrowserOcrResult]
+  );
 
   const handleSelectMonitorMode = (mode: MonitorSelectionMode) => {
     setMonitorMode(mode);
@@ -526,7 +629,24 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
     await navigator.clipboard.writeText(plainText);
     setCopiedReport(true);
     window.setTimeout(() => setCopiedReport(false), 1800);
-  }, [plainText]);
+    // Record de-identified sign-off diff for Weekly / Monthly / Quarterly rule review (non-blocking)
+    const initialMap: Record<string, string> = {};
+    const finalMap: Record<string, string> = {};
+    for (const f of activeTemplate.fields) {
+      initialMap[f.field_id] = f.default_normal;
+      finalMap[f.field_id] = fields[f.field_id]?.text ?? f.default_normal;
+    }
+    void apiFetch("/api/v1/learning/diffs", {
+      method: "POST",
+      body: JSON.stringify({
+        session_id: sessionId,
+        template_id: activeTemplate.template_id,
+        modality: activeTemplate.modality,
+        initial_fields: initialMap,
+        final_fields: finalMap,
+      }),
+    }).catch(() => {});
+  }, [plainText, activeTemplate, fields, sessionId]);
 
   // WebHID Hardware & Clinical Keyboard Hotkeys
   const toggleMicRef = useRef(handleToggleMic);
@@ -923,16 +1043,34 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
           ))}
           <button
             type="button"
-            onClick={handleToggleLocalAgent}
-            title="Connect or disconnect local desktop PACS workstation agent"
+            onClick={() => void handleToggleBrowserPacsOcr()}
+            title="Option 1 (Default): Zero-install in-browser local OCR on shared PACS display (PHI masked locally)"
+            className={`ml-0.5 inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold transition ${
+              browserShareActive
+                ? "bg-cyan-600 text-white hover:bg-cyan-500"
+                : "border border-cyan-500/35 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20"
+            }`}
+          >
+            <ScanLine className={`h-3 w-3 ${browserOcrBusy ? "animate-pulse" : ""}`} />
+            <span>{browserShareActive ? (browserOcrBusy ? "Scanning..." : "Browser OCR") : "Scan PACS"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOcrMode("desktop_agent");
+              handleToggleLocalAgent();
+            }}
+            title="Option 2 (Optional): Connect installed Windows Local OCR Agent (ws://127.0.0.1:8765/ws)"
             className={`ml-0.5 inline-flex h-7 items-center gap-1 rounded-full px-2 text-[10px] font-medium ${
               loopbackState === "connected"
                 ? "bg-emerald-500/20 text-emerald-300"
-                : "text-slate-400 hover:bg-slate-800 hover:text-white"
+                : ocrMode === "desktop_agent"
+                  ? "bg-slate-800 text-sky-300"
+                  : "text-slate-400 hover:bg-slate-800 hover:text-white"
             }`}
           >
             {loopbackState === "connected" ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-            <span>{loopbackState === "connected" ? (lastOcrLatencyMs ? `${lastOcrLatencyMs.toFixed(0)}ms` : "Live") : "Agent"}</span>
+            <span>{loopbackState === "connected" ? (lastOcrLatencyMs ? `${lastOcrLatencyMs.toFixed(0)}ms` : "Agent Live") : "Desktop"}</span>
           </button>
         </div>
 
@@ -1148,7 +1286,9 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
               {/* Verified Priors */}
               <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950 p-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-slate-300">Verified Priors ({priors.length})</span>
+                  <span className="text-[11px] font-semibold text-slate-300">
+                    GE LOGIQ E10 Parser &amp; Priors ({usMeasurements.length} US · {priorComparisons.length} Cmp)
+                  </span>
                   <button
                     type="button"
                     onClick={() => wsRef.current?.comparePriorLesion()}
@@ -1158,12 +1298,73 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
                     Compare
                   </button>
                 </div>
-                <div className="max-h-32 space-y-1.5 overflow-y-auto">
+                <textarea
+                  rows={2}
+                  value={usPasteText}
+                  onChange={(e) => setUsPasteText(e.target.value)}
+                  placeholder="Paste GE LOGIQ E10 B-Mode / Doppler table or Sonographer Worksheet text..."
+                  className="w-full rounded border border-slate-700 bg-slate-900 p-1.5 font-mono text-[10px] text-slate-200 placeholder:text-slate-500"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/20">
+                    <ScanLine className="h-3 w-3" />
+                    <span>{browserOcrBusy ? "Running OCR..." : "OCR Screenshot (Local)"}</span>
+                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void handleUploadUsScreenshot(e)} className="sr-only" />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!usPasteText.trim()}
+                    onClick={() => {
+                      wsRef.current?.ingestUsTable(usPasteText, "ge_logiq_e10_ocr", 285);
+                      setUsPasteText("");
+                    }}
+                    className="rounded bg-sky-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-sky-500 disabled:opacity-40"
+                  >
+                    Import GE Table
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!usPasteText.trim()}
+                    onClick={() => {
+                      wsRef.current?.ingestUsTable(usPasteText, "tech_worksheet", 120);
+                      setUsPasteText("");
+                    }}
+                    className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-40"
+                  >
+                    Cross-Check Worksheet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      wsRef.current?.ingestPriorHeaders({
+                        headers: [
+                          { exam_name: "US ABD COMPLETE", date_of_service: "09/18/2025", modality: "US", monitor_id: "monitor_2" },
+                          { exam_name: "CT ABDOMEN PELVIS W CONTRAST", date_of_service: "06/14/2025", modality: "CT", monitor_id: "monitor_2" },
+                        ],
+                        currentStudyDate: "12/22/2026",
+                        currentExamName: activeTemplate.name,
+                      })
+                    }
+                    className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/20"
+                  >
+                    Scan Prior HUD
+                  </button>
+                  <a
+                    href="/api/v1/agent/installer/windows"
+                    download="RadDictation-OCR-Agent-Install.cmd"
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-medium text-slate-300 hover:border-sky-500/50 hover:text-white"
+                    title="Option 2: Download 1-click pre-paired Windows Local OCR Agent installer (per-user, no Admin UAC)"
+                  >
+                    <Download className="h-3 w-3" />
+                    Install Desktop Agent
+                  </a>
+                </div>
+                <div className="max-h-24 space-y-1 overflow-y-auto border-t border-slate-800 pt-1.5">
                   {priors.length === 0 ? (
-                    <p className="py-3 text-center text-[11px] text-slate-500">No verified prior markings indexed.</p>
+                    <p className="py-1 text-center text-[10px] text-slate-500">No verified prior markings indexed.</p>
                   ) : (
                     priors.map((p) => (
-                      <div key={p.prior_marking_id} className="flex items-center justify-between rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-[11px]">
+                      <div key={p.prior_marking_id} className="flex items-center justify-between rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[10px]">
                         <div className="min-w-0">
                           <div className="truncate text-cyan-300">{p.user_label || p.anatomy_section}</div>
                           <div className="font-mono text-[10px] text-slate-400">
@@ -1376,6 +1577,76 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
             onLogCriticalComm={(to, method) => wsRef.current?.logCriticalCommunication(to, method)}
           />
 
+          {/* Cross-Patient Safety Guard Warning (Local Monitor Hash Mismatch) */}
+          {crossPatientWarning && (
+            <div className="flex items-center gap-2 rounded-lg border border-rose-500/50 bg-rose-950/35 px-3 py-2 text-xs text-rose-200">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
+              <span>{crossPatientWarning}</span>
+            </div>
+          )}
+
+          {/* GE LOGIQ E10 Multi-Page Status & Verbatim PACS Comparison Chips */}
+          {(activeTemplate.auto_viewport_ocr || priorComparisons.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-2 text-[11px]">
+              {activeTemplate.auto_viewport_ocr && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-0.5 font-semibold text-cyan-300">
+                  <Sparkles className="h-3 w-3" />
+                  GE LOGIQ E10 Auto-OCR
+                  {usTotalPages > 0 && ` · Page ${usPagesCaptured.join(",")}/${usTotalPages}`}
+                </span>
+              )}
+              {priorComparisons.length > 0 && (
+                <>
+                  <span className="font-semibold text-slate-400">COMPARISON:</span>
+                  {priorComparisons.map((cmp) => (
+                    <button
+                      key={cmp.comparison_id}
+                      type="button"
+                      onClick={() => wsRef.current?.togglePriorComparison(cmp.comparison_id, !cmp.included)}
+                      title={cmp.included ? "Click to exclude from COMPARISON" : "Click to re-include in COMPARISON"}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                        cmp.included
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+                          : "border-slate-700 bg-slate-900 text-slate-500 line-through"
+                      }`}
+                    >
+                      <span>
+                        {cmp.exam_name} · {cmp.date_of_service}
+                      </span>
+                      <X className="h-3 w-3 opacity-70" />
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* GE LOGIQ E10 Ellipsoid Math & Tech Worksheet Discrepancy Flags */}
+          {usDiscrepancies.filter((d) => !d.resolved).length > 0 && (
+            <div className="space-y-1.5">
+              {usDiscrepancies
+                .filter((d) => !d.resolved)
+                .map((d) => (
+                  <div
+                    key={d.flag_id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-950/30 p-2.5 text-xs text-amber-200"
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                      <span>{d.message}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => wsRef.current?.resolveUsDiscrepancy(d.flag_id)}
+                      className="shrink-0 rounded border border-amber-500/40 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-amber-200 hover:bg-slate-800"
+                    >
+                      Verify
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+
           {disambiguationIds.length > 1 && (
             <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-xs">
               <p className="font-semibold text-sky-200">Multiple unlinked calipers detected. Select marking:</p>
@@ -1501,6 +1772,11 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
                         {st?.is_abnormal && (
                           <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
                             Updated
+                          </span>
+                        )}
+                        {st?.provenance_badge && (
+                          <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                            {st.provenance_badge}
                           </span>
                         )}
                         {st?.measurements && st.measurements.length > 0 && (

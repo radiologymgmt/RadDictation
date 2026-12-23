@@ -210,7 +210,7 @@ export default function RadiologistWorklistPage() {
       {worklist.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {["ALL", "CT_CAP", "CT", "MRI", "XR"].map((mod) => {
+            {["ALL", "US", "CT_CAP", "CT", "MRI", "XR"].map((mod) => {
               const count = modalityCounts[mod] ?? 0;
               if (mod !== "ALL" && count === 0) return null;
               const active = modalityFilter === mod;

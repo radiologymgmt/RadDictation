@@ -14,6 +14,8 @@ export interface ClinicalTemplate {
   loinc_code: string;
   indication_default: string;
   technique_default: string;
+  auto_viewport_ocr?: boolean;
+  us_vendor?: "GE_LOGIQ_E10" | null;
   fields: ClinicalFieldDef[];
 }
 
@@ -43,13 +45,22 @@ export interface FieldState {
   laterality: Laterality;
   measurements: DeltaMeasurement[];
   source_utterance_ids: string[];
+  provenance_badge?: string | null;
 }
 
 export interface TranscriptUtterance {
   utterance_id: string;
   text: string;
   timestamp_ms: number;
-  source: "mic_pcm" | "text_input" | "sample_case" | "voice_macro" | "prior_compare" | "guideline_insert";
+  source:
+    | "mic_pcm"
+    | "text_input"
+    | "sample_case"
+    | "voice_macro"
+    | "prior_compare"
+    | "guideline_insert"
+    | "pacs_us_table"
+    | "pacs_prior_hud";
   is_fast_command: boolean;
   command_action?: string | null;
   total_ms: number;
@@ -115,11 +126,15 @@ export interface FewShotStyleExample {
 export interface StyleProfile {
   profile_id: string;
   radiologist_name: string;
-  modality: "ALL" | "XR" | "CT" | "MRI" | "CT_CAP";
+  modality: "ALL" | "XR" | "CT" | "MRI" | "CT_CAP" | "US";
   unit_rule: "mm_under_10_cm_over" | "always_mm" | "always_cm";
+  us_decimal_places?: number;
+  us_volume_unit?: "mL" | "cc";
+  comparison_date_format?: "MM/DD/YYYY" | "YYYY-MM-DD" | "Month DD, YYYY";
   impression_format: "numbered" | "bulleted" | "prose";
   section_header_case: "UPPER" | "Title";
   phrasing_rules: string[];
+  hardcoded_replacements?: Record<string, string>;
   few_shot_examples: FewShotStyleExample[];
 }
 
@@ -182,6 +197,75 @@ export interface DeIdRedactionResult {
   previews: Array<{ doc_index: number; scrubbed_text: string }>;
 }
 
+export interface USMeasurementRow {
+  raw_label: string;
+  canonical_key: string;
+  value: number;
+  unit: "cm" | "mm" | "mL" | "cc" | "cm/s" | "bpm" | "ratio";
+  method?: string | null;
+  page_number: number;
+  source: "ge_logiq_e10_ocr" | "tech_worksheet" | "dicom_sr";
+}
+
+export interface USDiscrepancyFlag {
+  flag_id: string;
+  organ_key: string;
+  field_id: string;
+  kind: "ellipsoid_math" | "worksheet_mismatch" | "plausibility";
+  message: string;
+  scanner_value?: string | null;
+  comparison_value?: string | null;
+  resolved: boolean;
+}
+
+export interface PriorComparisonEntry {
+  comparison_id: string;
+  exam_name: string;
+  date_of_service: string;
+  modality?: string | null;
+  monitor_id?: string | null;
+  source: "pacs_hud" | "worklist" | "manual";
+  included: boolean;
+}
+
+export interface FieldDiffItem {
+  field_id: string;
+  initial_text: string;
+  final_text: string;
+  edit_type: "phrasing" | "rounding" | "unit" | "structure" | "addition";
+}
+
+export interface ReportDiffRecord {
+  diff_id: string;
+  session_id: string;
+  radiologist_id: string;
+  template_id: string;
+  modality: string;
+  signed_at?: string | null;
+  field_diffs: FieldDiffItem[];
+}
+
+export interface RuleProposal {
+  proposal_id: string;
+  cadence: "weekly" | "monthly" | "quarterly";
+  scope: "user" | "practice";
+  radiologist_id?: string | null;
+  template_id?: string | null;
+  modality: string;
+  field_id?: string | null;
+  rule_kind: "phrasing_replace" | "rounding_unit" | "sub_template" | "template_baseline" | "hygiene_archive";
+  title: string;
+  before_example: string;
+  after_example: string;
+  occurrence_count: number;
+  consistency_pct: number;
+  contributing_users: string[];
+  status: "pending_review" | "approved" | "dismissed" | "rolled_back";
+  created_at?: string | null;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
+}
+
 export interface SessionSyncPayload {
   type: "state_sync";
   sessionId: string;
@@ -195,6 +279,12 @@ export interface SessionSyncPayload {
   macros: ClinicalVoiceMacro[];
   parityIssues: ParityIssue[];
   criticalComms: CriticalCommunicationLog[];
+  usMeasurements?: USMeasurementRow[];
+  usPagesCaptured?: number[];
+  usTotalPages?: number;
+  usDiscrepancies?: USDiscrepancyFlag[];
+  priorComparisons?: PriorComparisonEntry[];
+  crossPatientWarning?: string | null;
   draftedImpression: string | null;
   canUndo: boolean;
   lastMetrics: LatencyMetrics | null;

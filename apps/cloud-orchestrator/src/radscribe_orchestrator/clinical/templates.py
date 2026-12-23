@@ -36,6 +36,8 @@ class ClinicalTemplateDef:
     indication_default: str
     technique_default: str
     fields: tuple[ClinicalFieldDef, ...]
+    auto_viewport_ocr: bool = False
+    us_vendor: Optional[str] = None
 
 
 CLINICAL_TEMPLATES: list[ClinicalTemplateDef] = [
@@ -232,6 +234,162 @@ CLINICAL_TEMPLATES: list[ClinicalTemplateDef] = [
             ClinicalFieldDef("cardiomediastinum", "Cardiomediastinal Silhouette", "Cardiomediastinal silhouette is normal in size and contour.", Laterality.MIDLINE, ("heart", "cardio", "mediastin", "aorta", "hil")),
             ClinicalFieldDef("bones_lines", "Osseous Structures and Support Devices", "Visualized osseous structures are intact. No acute fracture.", Laterality.UNSPECIFIED, ("bone", "rib", "clavicle", "line", "tube", "ett", "picc", "fracture")),
             ClinicalFieldDef("impression", "Impression", "No acute cardiopulmonary process.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    # --- Universal GE LOGIQ E10 Ultrasound Template Suite (All US Exams) ---
+    ClinicalTemplateDef(
+        template_id="us_abdomen_complete",
+        name="US Abdomen Complete",
+        modality="US",
+        loinc_code="24556-3",
+        indication_default="Abdominal pain; complete abdominal ultrasound evaluation.",
+        technique_default="Real-time grayscale and color Doppler ultrasound of the complete abdomen performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("pancreas", "PANCREAS", "Visualized portions of the pancreas are unremarkable without focal mass or ductal dilatation.", Laterality.MIDLINE, ("pancrea", "pancreatic")),
+            ClinicalFieldDef("aorta_ivc", "AORTA & IVC", "Abdominal aorta is normal in caliber without aneurysm. IVC is normal in caliber.", Laterality.MIDLINE, ("aorta", "aortic", "ivc", "aneurysm", "atherosclero")),
+            ClinicalFieldDef("liver", "LIVER", "Liver is normal in size and echogenicity without focal hepatic mass. Main portal vein demonstrates hepatopetal flow. No intrahepatic biliary ductal dilatation.", Laterality.RIGHT, ("liver", "hepatic", "portal vein", "steatosis", "echogen", "fatty", "hemangioma", "cirrhosis")),
+            ClinicalFieldDef("gallbladder_cbd", "GALLBLADDER & CBD", "Gallbladder is normal without cholelithiasis, wall thickening, or pericholecystic fluid. Sonographic Murphy sign is negative. Common bile duct is normal in caliber.", Laterality.RIGHT, ("gallbladder", "gb", "cbd", "common bile", "cholelithiasis", "gallstone", "sludge", "murphy", "biliary")),
+            ClinicalFieldDef("right_kidney", "RIGHT KIDNEY", "Right kidney is normal in size and cortical echogenicity without hydronephrosis, shadowing calculus, or solid renal mass.", Laterality.RIGHT, ("right kidney", "right renal", "rt renal", "rk", "hydronephrosis", "stone", "calculus", "cyst")),
+            ClinicalFieldDef("left_kidney", "LEFT KIDNEY", "Left kidney is normal in size and cortical echogenicity without hydronephrosis, shadowing calculus, or solid renal mass.", Laterality.LEFT, ("left kidney", "left renal", "lt renal", "lk", "hydronephrosis", "stone", "calculus", "cyst")),
+            ClinicalFieldDef("spleen", "SPLEEN", "Spleen is normal in size and homogeneous in echotexture without focal lesion.", Laterality.LEFT, ("spleen", "splenic", "splenomegaly", "splenectomy")),
+            ClinicalFieldDef("fluid_status", "FLUID STATUS", "No free intraperitoneal fluid (ascites) or pleural effusion.", Laterality.MIDLINE, ("ascites", "free fluid", "pleural effusion", "fluid")),
+            ClinicalFieldDef("impression", "IMPRESSION", "No acute abdominal sonographic abnormality.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_abdomen_limited",
+        name="US Abdomen Limited (RUQ)",
+        modality="US",
+        loinc_code="24557-1",
+        indication_default="Right upper quadrant pain; limited abdominal ultrasound.",
+        technique_default="Real-time grayscale and color Doppler ultrasound of the right upper quadrant performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("liver", "LIVER", "Liver is normal in size and echogenicity without focal lesion or intrahepatic biliary dilatation.", Laterality.RIGHT, ("liver", "hepatic", "steatosis", "echogen", "portal vein")),
+            ClinicalFieldDef("gallbladder_cbd", "GALLBLADDER & CBD", "Gallbladder is normal without gallstones, sludge, wall thickening, or pericholecystic fluid. Common bile duct is normal in caliber.", Laterality.RIGHT, ("gallbladder", "gb", "cbd", "cholelithiasis", "sludge", "murphy", "biliary")),
+            ClinicalFieldDef("pancreas", "PANCREAS", "Visualized pancreatic head and body are unremarkable.", Laterality.MIDLINE, ("pancrea",)),
+            ClinicalFieldDef("right_kidney", "RIGHT KIDNEY", "Right kidney is normal in size without hydronephrosis.", Laterality.RIGHT, ("right kidney", "right renal", "rt renal", "hydronephrosis", "stone")),
+            ClinicalFieldDef("fluid_status", "FREE FLUID", "No free fluid in Morison pouch.", Laterality.RIGHT, ("fluid", "ascites", "morison")),
+            ClinicalFieldDef("impression", "IMPRESSION", "No acute right upper quadrant abnormality.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_renal_bladder",
+        name="US Renal & Bladder (Retroperitoneal)",
+        modality="US",
+        loinc_code="24790-8",
+        indication_default="Flank pain / hematuria / urinary retention; renal and bladder ultrasound.",
+        technique_default="Real-time grayscale and color Doppler ultrasound of the kidneys and urinary bladder (pre- and post-void) performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("right_kidney", "RIGHT KIDNEY", "Right kidney is normal in size and echogenicity without hydronephrosis, shadowing stone, or mass.", Laterality.RIGHT, ("right kidney", "right renal", "rt renal", "hydronephrosis", "stone", "calculus", "cyst")),
+            ClinicalFieldDef("left_kidney", "LEFT KIDNEY", "Left kidney is normal in size and echogenicity without hydronephrosis, shadowing stone, or mass.", Laterality.LEFT, ("left kidney", "left renal", "lt renal", "hydronephrosis", "stone", "calculus", "cyst")),
+            ClinicalFieldDef("bladder", "URINARY BLADDER & PVR", "Urinary bladder is well distended without wall thickening, intraluminal mass, or calculus. Bilateral ureteral jets are present. Minimal post-void residual volume.", Laterality.MIDLINE, ("bladder", "pvr", "post-void", "pre-void", "residual", "ureteral jet", "wall")),
+            ClinicalFieldDef("impression", "IMPRESSION", "No hydronephrosis, nephrolithiasis, or urinary bladder abnormality.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_pelvis_complete",
+        name="US Pelvis Complete (Transabdominal / Transvaginal)",
+        modality="US",
+        loinc_code="24867-4",
+        indication_default="Pelvic pain / abnormal uterine bleeding; pelvic ultrasound.",
+        technique_default="Transabdominal and transvaginal grayscale and color Doppler pelvic ultrasound performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("uterus", "UTERUS", "Uterus is normal in size, anteverted, and homogeneous in myometrial echotexture without discrete fibroid.", Laterality.MIDLINE, ("uterus", "uterine", "myometr", "fibroid", "leiomyoma", "adenomyosis", "retroverted", "anteverted")),
+            ClinicalFieldDef("endometrium", "ENDOMETRIUM", "Endometrial stripe is normal in thickness and homogeneous without focal endometrial mass or polyp.", Laterality.MIDLINE, ("endometr", "stripe", "ems", "polyp", "iud")),
+            ClinicalFieldDef("right_ovary", "RIGHT OVARY", "Right ovary is normal in size and morphology with preserved arterial and venous Doppler flow. No suspicious adnexal mass.", Laterality.RIGHT, ("right ovary", "right ovarian", "rt ov", "right adnexa", "follicle", "cyst")),
+            ClinicalFieldDef("left_ovary", "LEFT OVARY", "Left ovary is normal in size and morphology with preserved arterial and venous Doppler flow. No suspicious adnexal mass.", Laterality.LEFT, ("left ovary", "left ovarian", "lt ov", "left adnexa", "follicle", "cyst")),
+            ClinicalFieldDef("cul_de_sac", "CUL-DE-SAC & FREE FLUID", "No free fluid in the cul-de-sac.", Laterality.MIDLINE, ("cul-de-sac", "free fluid", "fluid", "pelvic fluid")),
+            ClinicalFieldDef("impression", "IMPRESSION", "No acute pelvic sonographic abnormality.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_thyroid",
+        name="US Thyroid & Neck",
+        modality="US",
+        loinc_code="24967-2",
+        indication_default="Thyroid nodule evaluation / palpable neck abnormality.",
+        technique_default="High-resolution grayscale and color Doppler ultrasound of the thyroid gland and neck performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("right_lobe", "RIGHT THYROID LOBE", "Right thyroid lobe is normal in size, homogeneous in echotexture, and normal in vascularity without suspicious nodule.", Laterality.RIGHT, ("right lobe", "right thyroid", "rt thy", "rt lobe", "nodule")),
+            ClinicalFieldDef("left_lobe", "LEFT THYROID LOBE", "Left thyroid lobe is normal in size, homogeneous in echotexture, and normal in vascularity without suspicious nodule.", Laterality.LEFT, ("left lobe", "left thyroid", "lt thy", "lt lobe", "nodule")),
+            ClinicalFieldDef("isthmus", "ISTHMUS", "Thyroid isthmus is normal in AP thickness without discrete nodule.", Laterality.MIDLINE, ("isthmus",)),
+            ClinicalFieldDef("nodules", "THYROID NODULES (TI-RADS)", "No discrete thyroid nodule requiring TI-RADS categorization.", Laterality.BILATERAL, ("nodule", "ti-rads", "tirads", "calcific", "spongiform", "cystic")),
+            ClinicalFieldDef("lymph_nodes", "CERVICAL LYMPH NODES", "No pathologically enlarged or morphologically suspicious cervical lymph nodes.", Laterality.BILATERAL, ("lymph", "node", "adenopathy", "neck")),
+            ClinicalFieldDef("impression", "IMPRESSION", "Normal thyroid ultrasound without suspicious nodule or cervical lymphadenopathy.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_carotid_doppler",
+        name="US Carotid Duplex Doppler Bilateral",
+        modality="US",
+        loinc_code="24594-4",
+        indication_default="TIA / bruit / carotid artery stenosis screening.",
+        technique_default="Bilateral carotid grayscale, color, and spectral Duplex Doppler ultrasound performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("right_carotid", "RIGHT CAROTID SYSTEM", "Right CCA, ICA, and ECA are patent with normal waveforms and velocities. No hemodynamically significant plaque or stenosis (< 50% ICA stenosis).", Laterality.RIGHT, ("right carotid", "right ica", "right cca", "right eca", "rt ica", "rt cca", "psv", "edv", "stenosis", "plaque")),
+            ClinicalFieldDef("left_carotid", "LEFT CAROTID SYSTEM", "Left CCA, ICA, and ECA are patent with normal waveforms and velocities. No hemodynamically significant plaque or stenosis (< 50% ICA stenosis).", Laterality.LEFT, ("left carotid", "left ica", "left cca", "left eca", "lt ica", "lt cca", "psv", "edv", "stenosis", "plaque")),
+            ClinicalFieldDef("vertebral_arteries", "VERTEBRAL ARTERIES", "Bilateral vertebral arteries demonstrate normal antegrade (cephalad) flow.", Laterality.BILATERAL, ("vertebral", "antegrade", "retrograde", "subclavian steal")),
+            ClinicalFieldDef("impression", "IMPRESSION", "No hemodynamically significant internal carotid artery stenosis bilaterally. Antegrade bilateral vertebral artery flow.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_venous_dvt",
+        name="US Extremity Venous Doppler (DVT)",
+        modality="US",
+        loinc_code="24802-1",
+        indication_default="Extremity swelling / pain; evaluate for deep venous thrombosis.",
+        technique_default="Grayscale compression, color, and spectral Doppler ultrasound of the deep venous system performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("right_venous", "RIGHT DEEP VENOUS SYSTEM", "Right CFV, femoral vein (proximal, mid, distal), profunda femoris origin, and popliteal vein are fully compressible with normal spontaneous phasic flow and augmentation. No DVT.", Laterality.RIGHT, ("right cfv", "right femoral", "right popliteal", "right dvt", "right venous", "thrombus")),
+            ClinicalFieldDef("left_venous", "LEFT DEEP VENOUS SYSTEM", "Left CFV, femoral vein (proximal, mid, distal), profunda femoris origin, and popliteal vein are fully compressible with normal spontaneous phasic flow and augmentation. No DVT.", Laterality.LEFT, ("left cfv", "left femoral", "left popliteal", "left dvt", "left venous", "thrombus")),
+            ClinicalFieldDef("superficial_soft_tissues", "SUPERFICIAL VEINS & SOFT TISSUES", "No superficial thrombophlebitis, Baker cyst, or soft tissue fluid collection.", Laterality.BILATERAL, ("gsv", "ssv", "superficial", "baker", "hematoma", "edema")),
+            ClinicalFieldDef("impression", "IMPRESSION", "No evidence of acute deep venous thrombosis.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_scrotal",
+        name="US Scrotal / Testicular with Doppler",
+        modality="US",
+        loinc_code="24912-8",
+        indication_default="Scrotal pain or swelling; evaluate for torsion, epididymo-orchitis, or mass.",
+        technique_default="Grayscale and color/spectral Doppler ultrasound of the scrotum performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("right_testis", "RIGHT TESTIS & EPIDIDYMIS", "Right testis is normal in size and echotexture with symmetric arterial and venous Doppler flow. Right epididymis is normal without hyperemia or mass.", Laterality.RIGHT, ("right testis", "right testic", "rt test", "right epididym", "torsion")),
+            ClinicalFieldDef("left_testis", "LEFT TESTIS & EPIDIDYMIS", "Left testis is normal in size and echotexture with symmetric arterial and venous Doppler flow. Left epididymis is normal without hyperemia or mass.", Laterality.LEFT, ("left testis", "left testic", "lt test", "left epididym", "torsion")),
+            ClinicalFieldDef("scrotal_sac", "SCROTAL SAC & VARICOCELE", "No significant hydrocele, varicocele, or scrotal wall thickening.", Laterality.BILATERAL, ("hydrocele", "varicocele", "spermatocele", "scrotal")),
+            ClinicalFieldDef("impression", "IMPRESSION", "Normal scrotal ultrasound with symmetric testicular perfusion; no evidence of torsion or mass.", Laterality.UNSPECIFIED, ("impression",)),
+        ),
+    ),
+    ClinicalTemplateDef(
+        template_id="us_ob_biometry",
+        name="US OB 2nd/3rd Trimester Biometry",
+        modality="US",
+        loinc_code="11525-3",
+        indication_default="Fetal growth and biophysical ultrasound evaluation.",
+        technique_default="Obstetric grayscale and Doppler ultrasound biometry performed on GE LOGIQ E10.",
+        auto_viewport_ocr=True,
+        us_vendor="GE_LOGIQ_E10",
+        fields=(
+            ClinicalFieldDef("fetal_biometry", "FETAL BIOMETRY & EFW", "Single live intrauterine gestation. Fetal biometry (BPD, HC, AC, FL) and estimated fetal weight are concordant with gestational age.", Laterality.MIDLINE, ("bpd", "hc", "ac", "fl", "efw", "biometry", "fetal", "gestation")),
+            ClinicalFieldDef("cardiac_activity", "FETAL HEART RATE & PRESENTATION", "Normal fetal cardiac activity and movement. Cephalic presentation.", Laterality.MIDLINE, ("fhr", "heart rate", "bpm", "cephalic", "breech", "presentation")),
+            ClinicalFieldDef("placenta_fluid", "PLACENTA, AFI & CERVIX", "Placenta is normal without previa. Amniotic fluid volume (AFI/MVP) is normal. Cervix is closed and normal in length.", Laterality.MIDLINE, ("placenta", "afi", "mvp", "amniotic", "cervix", "cervical length", "previa")),
+            ClinicalFieldDef("impression", "IMPRESSION", "Single live intrauterine gestation with interval growth appropriate for gestational age and normal amniotic fluid.", Laterality.UNSPECIFIED, ("impression",)),
         ),
     ),
 ]
@@ -449,6 +607,46 @@ DEFAULT_VOICE_MACROS: list[ClinicalVoiceMacro] = [
         is_abnormal=True,
         modalities=["CT_CAP", "CT", "MRI", "XR"],
     ),
+    ClinicalVoiceMacro(
+        macro_id="macro_us_steatosis",
+        trigger_phrase="fatty liver",
+        label="Diffuse Hepatic Steatosis (US)",
+        field_id="liver",
+        text="Diffusely increased hepatic echogenicity consistent with hepatic steatosis. No discrete focal hepatic mass. Patent main portal vein with hepatopetal flow.",
+        laterality=Laterality.RIGHT,
+        is_abnormal=True,
+        modalities=["US"],
+    ),
+    ClinicalVoiceMacro(
+        macro_id="macro_us_gallstones",
+        trigger_phrase="gallstones no cholecystitis",
+        label="Cholelithiasis w/o Cholecystitis (US)",
+        field_id="gallbladder_cbd",
+        text="Mobile shadowing gallstones within the gallbladder without wall thickening, pericholecystic fluid, or sonographic Murphy sign. Common bile duct is normal in caliber.",
+        laterality=Laterality.RIGHT,
+        is_abnormal=True,
+        modalities=["US"],
+    ),
+    ClinicalVoiceMacro(
+        macro_id="macro_us_splenomegaly",
+        trigger_phrase="splenomegaly",
+        label="Mild Splenomegaly (US)",
+        field_id="spleen",
+        text="Mildly enlarged spleen with homogeneous echotexture and no focal splenic lesion.",
+        laterality=Laterality.LEFT,
+        is_abnormal=True,
+        modalities=["US", "CT_CAP", "CT", "MRI"],
+    ),
+    ClinicalVoiceMacro(
+        macro_id="macro_us_no_dvt",
+        trigger_phrase="no dvt",
+        label="Negative for Acute DVT (US)",
+        field_id="right_venous",
+        text="Full compressibility, normal phasic flow, and augmentation throughout the deep venous system without evidence of acute DVT.",
+        laterality=Laterality.BILATERAL,
+        is_abnormal=False,
+        modalities=["US"],
+    ),
 ]
 
 
@@ -503,6 +701,24 @@ def create_default_patient_context(template_id: str) -> PatientContext:
 def infer_template_id_for_exam(modality: str, exam_name: str) -> str:
     m = modality.upper().strip()
     n = exam_name.lower()
+    if m == "US" or re.search(r"\bus\b", n) or "ultrasound" in n or "sonogram" in n or "doppler" in n:
+        if "carotid" in n:
+            return "us_carotid_doppler"
+        if "thyroid" in n or "parathyroid" in n or "neck" in n:
+            return "us_thyroid"
+        if "dvt" in n or "venous" in n or "lower ext" in n or "upper ext" in n:
+            return "us_venous_dvt"
+        if "scrot" in n or "testic" in n:
+            return "us_scrotal"
+        if "ob" in n or "obstet" in n or "biometry" in n or "fetal" in n or "pregnan" in n:
+            return "us_ob_biometry"
+        if "pelv" in n or "transvag" in n or "uter" in n or "ovar" in n:
+            return "us_pelvis_complete"
+        if "renal" in n or "kidney" in n or "bladder" in n or "retroperit" in n:
+            return "us_renal_bladder"
+        if "limited" in n or "ruq" in n or "right upper" in n:
+            return "us_abdomen_limited"
+        return "us_abdomen_complete"
     if re.search(r"\bpe\b", n) or "pulmonary angiog" in n or "cta chest" in n:
         return "ct_chest_pe"
     if m == "MRI" and ("brain" in n or "head" in n):

@@ -65,6 +65,15 @@ async function recordStoryboard(spec: StoryboardSpec, baseUrl: string): Promise<
   });
 
   await attachStudioOverlay(context);
+  if (spec.initLocalStorage) {
+    await context.addInitScript((entries: Record<string, string>) => {
+      for (const [k, v] of Object.entries(entries)) {
+        if (!window.localStorage.getItem(k)) {
+          window.localStorage.setItem(k, v);
+        }
+      }
+    }, spec.initLocalStorage);
+  }
   const page = await context.newPage();
   const videoHandle = page.video();
   const recordStartEpochMs = Date.now();

@@ -1,21 +1,77 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import type { StoryboardSpec } from "../types.js";
 
-const SYNTHETIC_WORKLIST_CSV = `scheduled_time,accession_number,patient_label,patient_sex,patient_age,modality,exam_name,indication,prior_date,prior_summary
-08:15,RAD-2026-4410,Synthetic Case 01 (F 54y),F,54,MRI,MRI Abdomen and Pelvis w/wo Contrast,Evaluate incidental hepatic lesion and right renal mass,2025-09-18,Prior ultrasound showed 1.4 cm echogenic right renal lesion and gallstones
-08:35,RAD-2026-4422,Synthetic Case 02 (F 62y),F,62,CT_CAP,CT Chest Abdomen Pelvis w/ Contrast,Oncologic staging and RUL pulmonary nodule surveillance,2025-06-14,Prior 14.2 mm RUL nodule and 21.4 mm Segment VII hepatic cyst
-08:50,RAD-2026-4435,Synthetic Case 03 (M 58y),M,58,CT,CT Pulmonary Angiography (Chest PE),Acute dyspnea and tachycardia; rule out PE,,
-09:10,RAD-2026-4448,Synthetic Case 04 (M 69y),M,69,MRI,MRI Brain w/wo Contrast,Left facial droop and mild dysarthria,,
-09:25,RAD-2026-4461,Synthetic Case 05 (M 64y),M,64,XR,Chest Radiograph PA and Lateral,Productive cough and fever; evaluate for pneumonia,2026-01-12,Clear lungs on prior radiograph
-`;
-
-function ensureSyntheticCsvFile(): string {
-  const csvPath = path.join(os.tmpdir(), "raddictation_synthetic_worklist.csv");
-  fs.writeFileSync(csvPath, SYNTHETIC_WORKLIST_CSV, "utf8");
-  return csvPath;
-}
+const SYNTHETIC_WORKLIST_ITEMS = [
+  {
+    schedule_id: "sched_1_RAD-2026-4410",
+    scheduled_time: "08:15",
+    accession_number: "RAD-2026-4410",
+    patient_label: "Synthetic Case 01 (F 54y)",
+    patient_sex: "F",
+    patient_age: 54,
+    modality: "MRI",
+    exam_name: "MRI Abdomen and Pelvis w/wo Contrast",
+    template_id: "mri_abdomen_pelvis",
+    indication: "Evaluate incidental hepatic lesion and right renal mass",
+    prior_date: "2025-09-18",
+    prior_summary: "Prior ultrasound showed 1.4 cm echogenic right renal lesion and gallstones",
+  },
+  {
+    schedule_id: "sched_2_RAD-2026-4422",
+    scheduled_time: "08:35",
+    accession_number: "RAD-2026-4422",
+    patient_label: "Synthetic Case 02 (F 62y)",
+    patient_sex: "F",
+    patient_age: 62,
+    modality: "CT_CAP",
+    exam_name: "CT Chest Abdomen Pelvis w/ Contrast",
+    template_id: "ct_cap_default",
+    indication: "Oncologic staging and RUL pulmonary nodule surveillance",
+    prior_date: "2025-06-14",
+    prior_summary: "Prior 14.2 mm RUL nodule and 21.4 mm Segment VII hepatic cyst",
+  },
+  {
+    schedule_id: "sched_3_RAD-2026-4435",
+    scheduled_time: "08:50",
+    accession_number: "RAD-2026-4435",
+    patient_label: "Synthetic Case 03 (M 58y)",
+    patient_sex: "M",
+    patient_age: 58,
+    modality: "CT",
+    exam_name: "CT Pulmonary Angiography (Chest PE)",
+    template_id: "ct_chest_pe",
+    indication: "Acute dyspnea and tachycardia; rule out PE",
+    prior_date: null,
+    prior_summary: null,
+  },
+  {
+    schedule_id: "sched_4_RAD-2026-4448",
+    scheduled_time: "09:10",
+    accession_number: "RAD-2026-4448",
+    patient_label: "Synthetic Case 04 (M 69y)",
+    patient_sex: "M",
+    patient_age: 69,
+    modality: "MRI",
+    exam_name: "MRI Brain w/wo Contrast",
+    template_id: "mri_brain",
+    indication: "Left facial droop and mild dysarthria",
+    prior_date: null,
+    prior_summary: null,
+  },
+  {
+    schedule_id: "sched_5_RAD-2026-4461",
+    scheduled_time: "09:25",
+    accession_number: "RAD-2026-4461",
+    patient_label: "Synthetic Case 05 (M 64y)",
+    patient_sex: "M",
+    patient_age: 64,
+    modality: "XR",
+    exam_name: "Chest Radiograph PA and Lateral",
+    template_id: "chest_xray",
+    indication: "Productive cough and fever; evaluate for pneumonia",
+    prior_date: "2026-01-12",
+    prior_summary: "Clear lungs on prior radiograph",
+  },
+];
 
 export const radiologistStoryboard: StoryboardSpec = {
   id: "radiologist",
@@ -27,31 +83,33 @@ export const radiologistStoryboard: StoryboardSpec = {
   introEyebrow: "RadDictation by RadManagement LLC · Clinician Guide",
   introTitle: "Radiologist Dictation & Worklist Walkthrough",
   introSubtitle:
-    "Upload your reading-room exam schedule, auto-match structured templates, dictate hands-free with baseline override, and finalize RIS-ready reports.",
+    "Select your scheduled study, auto-match structured templates, dictate hands-free with baseline override, and finalize RIS-ready reports.",
   closingTitle: "Ready for Faster, Cleaner Clinical Reporting",
   closingSubtitle:
     "RadDictation by RadManagement LLC — Strictly Non-SaMD structured dictation with deterministic rendering, ambient speech filtering, and full human review gates.",
-  posterAtSec: 36,
+  posterAtSec: 60,
+  initLocalStorage: {
+    radscribe_worklist_schedule_v4: JSON.stringify(SYNTHETIC_WORKLIST_ITEMS),
+  },
   beats: [
     {
-      id: "r01_worklist_upload",
+      id: "r01_worklist_overview",
       stepBadge: "Step 1 · Worklist",
-      caption: "Upload your reading-room CSV schedule to populate today's exam worklist",
+      caption: "Review your scheduled reading-room worklist with accession numbers and prior summaries",
       narration:
-        "Welcome to RadDictation by RadManagement LLC. Radiologists start on a clean, distraction-free Exam Worklist with no clutter and no demo data preloaded. Uploading your reading-room CSV schedule immediately populates the day's exams with accession numbers, clinical indications, and prior study summaries.",
+        "Welcome to RadDictation by RadManagement LLC. Radiologists start on a clean, distraction-free Exam Worklist displaying today's scheduled studies with modality filters, accession numbers, clinical indications, and prior study summaries—ready for immediate reporting.",
       tailPauseMs: 500,
       run: async (ctx) => {
-        await ctx.page.goto(`${ctx.baseUrl}/`, { waitUntil: "networkidle" });
-        await ctx.page.waitForSelector("h1:has-text('Exam Worklist')", { timeout: 15_000 });
-        await ctx.setCaption("Step 1 · Worklist", "Upload your reading-room CSV schedule to populate today's exam worklist");
+        await ctx.page.waitForSelector("text=RAD-2026-4410", { timeout: 15_000 });
+        await ctx.setCaption(
+          "Step 1 · Worklist",
+          "Review your scheduled reading-room worklist with accession numbers and prior summaries"
+        );
         await ctx.hideSlate();
-        await ctx.pause(1400);
-
-        const csvPath = ensureSyntheticCsvFile();
-        await ctx.smoothMoveTo("label:has-text('Upload Worklist CSV')");
-        await ctx.pause(450);
-        await ctx.page.locator("input[type='file'][accept*='.csv']").first().setInputFiles(csvPath);
-        await ctx.page.waitForSelector("text=RAD-2026-4410", { timeout: 10_000 });
+        await ctx.pause(1500);
+        await ctx.smoothMoveTo("button:has-text('MRI (2)')");
+        await ctx.pause(1000);
+        await ctx.smoothMoveTo("div:has-text('RAD-2026-4422') >> nth=0");
         await ctx.waitForRemainingBeat();
       },
     },
@@ -155,7 +213,9 @@ export const radiologistStoryboard: StoryboardSpec = {
         "Common incidental findings can be inserted in a single click from the sub-template ribbon or triggered naturally by voice. Let's insert a standardized Simple Renal Cyst sub-template, and notice you can always press F8 or say 'Scratch that' to undo any change immediately.",
       tailPauseMs: 500,
       run: async (ctx) => {
-        const bubble = ctx.page.locator("button:has-text('Simple / Bosniak I-II Renal Cyst'), button:has-text('Hepatic Hemangioma')").first();
+        const bubble = ctx.page
+          .locator("button:has-text('Simple / Bosniak I-II Renal Cyst'), button:has-text('Hepatic Hemangioma')")
+          .first();
         if (await bubble.isVisible().catch(() => false)) {
           await ctx.smoothClick("button:has-text('Hepatic Hemangioma'), button:has-text('Simple / Bosniak I-II Renal Cyst')");
           await ctx.pause(1100);

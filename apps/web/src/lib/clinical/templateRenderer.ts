@@ -3,6 +3,7 @@ import type {
   CriticalCommunicationLog,
   FieldState,
   PatientContext,
+  PriorComparisonEntry,
   StyleProfile,
 } from "./types";
 
@@ -23,7 +24,8 @@ export function renderPlainTextReport(
   fields: Record<string, FieldState>,
   style: StyleProfile,
   patient: PatientContext,
-  criticalComms: CriticalCommunicationLog[]
+  criticalComms: CriticalCommunicationLog[],
+  priorComparisons: PriorComparisonEntry[] = []
 ): { plainText: string; lines: RenderedReportLine[] } {
   const lines: RenderedReportLine[] = [];
   const push = (
@@ -38,12 +40,14 @@ export function renderPlainTextReport(
   push("hdr_meta", `ACCESSION: ${patient.accession_number} | PATIENT: ${patient.patient_sex}, ${patient.patient_age}y`);
   push("hdr_ind", `${fmtHeader("CLINICAL INDICATION", style)}: ${patient.indication_override?.trim() || template.indication_default}`);
   push("hdr_tech", `${fmtHeader("TECHNIQUE", style)}: ${template.technique_default}`);
-  push(
-    "hdr_cmp",
-    patient.comparison_enabled && patient.prior_study
-      ? `${fmtHeader("COMPARISON", style)}: ${patient.prior_study.modality} dated ${patient.prior_study.study_date}.`
-      : `${fmtHeader("COMPARISON", style)}: None.`
-  );
+  const activeComparisons = priorComparisons.filter((c) => c.included);
+  const cmpText =
+    activeComparisons.length > 0
+      ? `${fmtHeader("COMPARISON", style)}: ${activeComparisons.map((c) => `${c.exam_name} dated ${c.date_of_service}`).join("; ")}.`
+      : patient.comparison_enabled && patient.prior_study
+        ? `${fmtHeader("COMPARISON", style)}: ${patient.prior_study.modality} dated ${patient.prior_study.study_date}.`
+        : `${fmtHeader("COMPARISON", style)}: None.`;
+  push("hdr_cmp", cmpText);
 
   push("hdr_findings", `\n${fmtHeader("FINDINGS", style)}:`, true);
   let abdomenStarted = false;

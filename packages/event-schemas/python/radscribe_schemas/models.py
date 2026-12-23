@@ -570,6 +570,7 @@ class FieldState(BaseModel):
     laterality: Laterality = Field(default=Laterality.UNSPECIFIED)
     measurements: list[DeltaMeasurement] = Field(default_factory=list)
     source_utterance_ids: list[str] = Field(default_factory=list)
+    provenance_badge: Optional[str] = None
 
 
 class TranscriptUtterance(BaseModel):
@@ -578,7 +579,16 @@ class TranscriptUtterance(BaseModel):
     utterance_id: str = Field(default_factory=generate_uuidv7)
     text: str
     timestamp_ms: int
-    source: Literal["mic_pcm", "text_input", "sample_case", "voice_macro", "prior_compare", "guideline_insert"] = "text_input"
+    source: Literal[
+        "mic_pcm",
+        "text_input",
+        "sample_case",
+        "voice_macro",
+        "prior_compare",
+        "guideline_insert",
+        "pacs_us_table",
+        "pacs_prior_hud",
+    ] = "text_input"
     is_fast_command: bool = False
     command_action: Optional[str] = None
     total_ms: float = Field(default=0.0, ge=0.0)
@@ -658,11 +668,15 @@ class StyleProfile(BaseModel):
 
     profile_id: str = Field(default_factory=generate_uuidv7)
     radiologist_name: str = "Attending Radiologist"
-    modality: Literal["ALL", "XR", "CT", "MRI", "CT_CAP"] = "ALL"
+    modality: Literal["ALL", "XR", "CT", "MRI", "CT_CAP", "US"] = "ALL"
     unit_rule: Literal["mm_under_10_cm_over", "always_mm", "always_cm"] = "mm_under_10_cm_over"
+    us_decimal_places: int = Field(default=1, ge=0, le=2)
+    us_volume_unit: Literal["mL", "cc"] = "mL"
+    comparison_date_format: Literal["MM/DD/YYYY", "YYYY-MM-DD", "Month DD, YYYY"] = "MM/DD/YYYY"
     impression_format: Literal["numbered", "bulleted", "prose"] = "numbered"
     section_header_case: Literal["UPPER", "Title"] = "UPPER"
     phrasing_rules: list[str] = Field(default_factory=list)
+    hardcoded_replacements: dict[str, str] = Field(default_factory=dict)
     few_shot_examples: list[FewShotStyleExample] = Field(default_factory=list)
     updated_at: Optional[datetime] = None
 
@@ -729,13 +743,124 @@ class LatencyMetrics(BaseModel):
     model_used: str = "deterministic"
 
 
+class USMeasurementRow(BaseModel):
+    """Single canonical ultrasound measurement extracted from GE LOGIQ E10 table, worksheet, or DICOM SR."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    raw_label: str
+    canonical_key: str
+    value: float
+    unit: Literal["cm", "mm", "mL", "cc", "cm/s", "bpm", "ratio"] = "cm"
+    method: Optional[str] = None
+    page_number: int = Field(default=1, ge=1)
+    source: Literal["ge_logiq_e10_ocr", "tech_worksheet", "dicom_sr"] = "ge_logiq_e10_ocr"
+
+
+class USDiscrepancyFlag(BaseModel):
+    """Non-blocking mathematical or scanner-vs-worksheet discrepancy alert (Strictly Non-SaMD)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    flag_id: str = Field(default_factory=generate_uuidv7)
+    organ_key: str
+    field_id: str
+    kind: Literal["ellipsoid_math", "worksheet_mismatch", "plausibility"]
+    message: str
+    scanner_value: Optional[str] = None
+    comparison_value: Optional[str] = None
+    resolved: bool = False
+
+
+class USMeasurementBatchEvent(BaseModel):
+    """Batch of de-identified GE LOGIQ E10 ultrasound measurements from a PACS viewport or worksheet."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    batch_id: str = Field(default_factory=generate_uuidv7)
+    vendor: Literal["GE_LOGIQ_E10"] = "GE_LOGIQ_E10"
+    source: Literal["ge_logiq_e10_ocr", "tech_worksheet", "dicom_sr"] = "ge_logiq_e10_ocr"
+    page_number: int = Field(default=1, ge=1)
+    total_pages: int = Field(default=1, ge=1)
+    series_label: Optional[str] = None
+    image_label: Optional[str] = None
+    rows: list[USMeasurementRow] = Field(default_factory=list)
+    ocr_latency_ms: float = Field(default=0.0, ge=0.0)
+
+
+class PriorComparisonEntry(BaseModel):
+    """Prior or companion study extracted verbatim from PACS viewport headers (Exam Name + Date of Service)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    comparison_id: str = Field(default_factory=generate_uuidv7)
+    exam_name: str = Field(..., min_length=1)
+    date_of_service: str = Field(..., min_length=4)
+    modality: Optional[str] = None
+    monitor_id: Optional[str] = None
+    source: Literal["pacs_hud", "worklist", "manual"] = "pacs_hud"
+    included: bool = True
+
+
+class FieldDiffItem(BaseModel):
+    """De-identified draft-to-final edit captured on report sign-off/copy."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field_id: str
+    initial_text: str
+    final_text: str
+    edit_type: Literal["phrasing", "rounding", "unit", "structure", "addition"] = "phrasing"
+
+
+class ReportDiffRecord(BaseModel):
+    """Append-only de-identified report sign-off diff for Weekly/Monthly/Quarterly rule review."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    diff_id: str = Field(default_factory=generate_uuidv7)
+    session_id: str
+    radiologist_id: str
+    template_id: str
+    modality: str
+    signed_at: Optional[datetime] = None
+    field_diffs: list[FieldDiffItem] = Field(default_factory=list)
+
+
+class RuleProposal(BaseModel):
+    """Clinician/Admin-reviewable phrasing, rounding, or template update proposal from cadence review."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: str = Field(default_factory=generate_uuidv7)
+    cadence: Literal["weekly", "monthly", "quarterly"] = "weekly"
+    scope: Literal["user", "practice"] = "user"
+    radiologist_id: Optional[str] = None
+    template_id: Optional[str] = None
+    modality: str = "ALL"
+    field_id: Optional[str] = None
+    rule_kind: Literal["phrasing_replace", "rounding_unit", "sub_template", "template_baseline", "hygiene_archive"] = (
+        "phrasing_replace"
+    )
+    title: str
+    before_example: str
+    after_example: str
+    occurrence_count: int = Field(default=1, ge=1)
+    consistency_pct: float = Field(default=100.0, ge=0.0, le=100.0)
+    contributing_users: list[str] = Field(default_factory=list)
+    status: Literal["pending_review", "approved", "dismissed", "rolled_back"] = "pending_review"
+    created_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
+    resolved_by: Optional[str] = None
+
+
 class SessionDictationState(BaseModel):
     """Persistent Firestore-backed structured dictation state for a reading session."""
 
     model_config = ConfigDict(extra="forbid")
 
     session_id: str
-    template_id: str = "ct_cap_default"
+    template_id: str = "mri_abdomen_pelvis"
     patient_context: PatientContext = Field(default_factory=PatientContext)
     style_profile: StyleProfile = Field(default_factory=StyleProfile)
     fields: dict[str, FieldState] = Field(default_factory=dict)
@@ -744,6 +869,12 @@ class SessionDictationState(BaseModel):
     guidelines: list[GuidelineRecommendation] = Field(default_factory=list)
     parity_issues: list[ParityIssue] = Field(default_factory=list)
     critical_comms: list[CriticalCommunicationLog] = Field(default_factory=list)
+    us_measurements: list[USMeasurementRow] = Field(default_factory=list)
+    us_pages_captured: list[int] = Field(default_factory=list)
+    us_total_pages: int = 0
+    us_discrepancies: list[USDiscrepancyFlag] = Field(default_factory=list)
+    prior_comparisons: list[PriorComparisonEntry] = Field(default_factory=list)
+    cross_patient_warning: Optional[str] = None
     drafted_impression: Optional[str] = None
     undo_depth: int = 0
     last_metrics: Optional[LatencyMetrics] = None

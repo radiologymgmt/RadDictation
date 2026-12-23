@@ -11,6 +11,7 @@ from radscribe_schemas import (
     CriticalCommunicationLog,
     FieldState,
     PatientContext,
+    PriorComparisonEntry,
     StyleProfile,
 )
 
@@ -38,6 +39,7 @@ def render_plain_text_report(
     style_profile: StyleProfile,
     patient_context: PatientContext,
     critical_comms: list[CriticalCommunicationLog],
+    prior_comparisons: Optional[list[PriorComparisonEntry]] = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Pure deterministic plain-text RIS/PACS report output (zero LLM prose)."""
     lines: list[dict[str, Any]] = []
@@ -62,7 +64,11 @@ def render_plain_text_report(
     add_line("hdr_indication", f"{_format_header('CLINICAL INDICATION', style_profile)}: {indication}")
     add_line("hdr_technique", f"{_format_header('TECHNIQUE', style_profile)}: {template.technique_default}")
 
-    if patient_context.comparison_enabled and patient_context.prior_study:
+    active_comparisons = [c for c in (prior_comparisons or []) if c.included]
+    if active_comparisons:
+        cmp_body = "; ".join(f"{c.exam_name} dated {c.date_of_service}" for c in active_comparisons)
+        add_line("hdr_comparison", f"{_format_header('COMPARISON', style_profile)}: {cmp_body}.")
+    elif patient_context.comparison_enabled and patient_context.prior_study:
         add_line(
             "hdr_comparison",
             f"{_format_header('COMPARISON', style_profile)}: {patient_context.prior_study.modality} dated {patient_context.prior_study.study_date}.",
@@ -132,6 +138,7 @@ def serialize_hl7_oru_r01(
     patient_context: PatientContext,
     critical_comms: list[CriticalCommunicationLog],
     accession_override: Optional[str] = None,
+    prior_comparisons: Optional[list[PriorComparisonEntry]] = None,
 ) -> str:
     """Deterministic HL7v2 ORU^R01 (2.5.1) message serializer."""
     now = datetime.now(timezone.utc)
@@ -143,6 +150,7 @@ def serialize_hl7_oru_r01(
         style_profile=style_profile,
         patient_context=patient_context,
         critical_comms=critical_comms,
+        prior_comparisons=prior_comparisons,
     )
 
     segments = [
@@ -163,6 +171,7 @@ def serialize_fhir_diagnostic_report(
     style_profile: StyleProfile,
     patient_context: PatientContext,
     critical_comms: list[CriticalCommunicationLog],
+    prior_comparisons: Optional[list[PriorComparisonEntry]] = None,
 ) -> dict[str, Any]:
     """Deterministic FHIR R4 DiagnosticReport serializer."""
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -172,6 +181,7 @@ def serialize_fhir_diagnostic_report(
         style_profile=style_profile,
         patient_context=patient_context,
         critical_comms=critical_comms,
+        prior_comparisons=prior_comparisons,
     )
     imp = fields.get("impression")
     conclusion = imp.text if imp else "No acute abnormality."

@@ -11,6 +11,17 @@ export const SAMPLE_SCHEDULE_CSV = `scheduled_time,accession_number,patient_labe
 export function inferTemplateId(modality: string, examName: string): string {
   const m = modality.toUpperCase().trim();
   const n = examName.toLowerCase();
+  if (m === "US" || /\bus\b/.test(n) || n.includes("ultrasound") || n.includes("sonogram") || n.includes("doppler")) {
+    if (n.includes("carotid")) return "us_carotid_doppler";
+    if (n.includes("thyroid") || n.includes("parathyroid") || n.includes("neck")) return "us_thyroid";
+    if (n.includes("dvt") || n.includes("venous") || n.includes("lower ext") || n.includes("upper ext")) return "us_venous_dvt";
+    if (n.includes("scrot") || n.includes("testic")) return "us_scrotal";
+    if (n.includes("ob") || n.includes("obstet") || n.includes("biometry") || n.includes("fetal") || n.includes("pregnan")) return "us_ob_biometry";
+    if (n.includes("pelv") || n.includes("transvag") || n.includes("uter") || n.includes("ovar")) return "us_pelvis_complete";
+    if (n.includes("renal") || n.includes("kidney") || n.includes("bladder") || n.includes("retroperit")) return "us_renal_bladder";
+    if (n.includes("limited") || n.includes("ruq") || n.includes("right upper")) return "us_abdomen_limited";
+    return "us_abdomen_complete";
+  }
   if (/\bpe\b/.test(n) || n.includes("pulmonary angiog") || n.includes("cta chest")) return "ct_chest_pe";
   if (m === "MRI" && (n.includes("brain") || n.includes("head"))) return "mri_brain";
   if (m === "MRI" && (n.includes("abdomen") || n.includes("pelvis") || n.includes("liver"))) return "mri_abdomen_pelvis";
