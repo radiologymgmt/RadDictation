@@ -11,6 +11,8 @@
  *   comparison headers, plus a local one-way SHA-256 hash for cross-patient monitor safety.
  */
 
+export type PhiMaskPreset = "standard_16_9" | "portrait_3mp_5mp" | "ultrawide_4k";
+
 export interface BrowserOcrScanResult {
   rawText: string;
   isGeLogiqTable: boolean;
@@ -22,7 +24,25 @@ export interface BrowserOcrScanResult {
   }>;
   ocrLatencyMs: number;
   fingerprint: string;
+  maskedPreviewDataUrl?: string;
 }
+
+const PHI_MASK_BOXES: Record<PhiMaskPreset, Array<[number, number, number, number]>> = {
+  // Normalized [x, y, w, h] rectangles blacked out locally before WebAssembly OCR
+  standard_16_9: [
+    [0.37, 0.0, 0.24, 0.12], // Top-center GE LOGIQ E10 patient banner
+    [0.79, 0.04, 0.21, 0.15], // Top-right PACS demographic corner block
+  ],
+  portrait_3mp_5mp: [
+    [0.28, 0.0, 0.44, 0.1], // Wider top-center banner on vertical Barco/EIZO diagnostic displays
+    [0.72, 0.03, 0.28, 0.13], // Top-right PACS HUD demographic block
+  ],
+  ultrawide_4k: [
+    [0.35, 0.0, 0.3, 0.11], // Center GE LOGIQ E10 banner
+    [0.82, 0.03, 0.18, 0.14], // Far-right PACS demographic block
+    [0.0, 0.0, 0.16, 0.08], // Optional top-left secondary viewport demographic banner
+  ],
+};
 
 const GE_TABLE_RE = /(B\s*Mode\s*Measurements|Doppler\s*Measurements|OB\s*Measurements|LOGIQE10|Parameter\s+Value|Ao\s*Prox|Rt\s*Renal|Lt\s*Renal|CBD\s*Porta|GB\s*Wall)/i;
 const DATE_RE = /\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b/;
@@ -43,12 +63,32 @@ async function sha256Short(input: string): Promise<string> {
 }
 
 /** Black out GE LOGIQ E10 top-center and PACS top-right PHI banners directly on the local canvas. */
-function maskPhiBannersOnCanvas(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+function maskPhiBannersOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  preset: PhiMaskPreset = "standard_16_9"
+): void {
   ctx.fillStyle = "#000000";
-  // Top-center GE LOGIQ patient banner
-  ctx.fillRect(Math.floor(width * 0.38), 0, Math.ceil(width * 0.22), Math.ceil(height * 0.11));
-  // Top-right PACS demographic block
-  ctx.fillRect(Math.floor(width * 0.8), Math.floor(height * 0.05), Math.ceil(width * 0.2), Math.ceil(height * 0.14));
+  for (const [rx, ry, rw, rh] of PHI_MASK_BOXES[preset]) {
+    ctx.fillRect(Math.floor(width * rx), Math.floor(height * ry), Math.ceil(width * rw), Math.ceil(height * rh));
+  }
+}
+
+function buildMaskedPreviewDataUrl(source: HTMLCanvasElement): string | undefined {
+  try {
+    const maxW = 360;
+    const scale = Math.min(1, maxW / Math.max(1, source.width));
+    const thumb = document.createElement("canvas");
+    thumb.width = Math.max(1, Math.round(source.width * scale));
+    thumb.height = Math.max(1, Math.round(source.height * scale));
+    const tctx = thumb.getContext("2d");
+    if (!tctx) return undefined;
+    tctx.drawImage(source, 0, 0, thumb.width, thumb.height);
+    return thumb.toDataURL("image/jpeg", 0.72);
+  } catch {
+    return undefined;
+  }
 }
 
 function extractPriorHeadersFromOcr(rawText: string, monitorId: string): BrowserOcrScanResult["priorHeaders"] {
@@ -78,8 +118,17 @@ export class BrowserPacsOcrController {
   private watchTimer: ReturnType<typeof setInterval> | null = null;
   private lastFingerprint: string | null = null;
   private busy = false;
+  private maskPreset: PhiMaskPreset = "standard_16_9";
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private worker: any = null;
+
+  setMaskPreset(preset: PhiMaskPreset): void {
+    this.maskPreset = preset;
+  }
+
+  getMaskPreset(): PhiMaskPreset {
+    return this.maskPreset;
+  }
 
   static isSupported(): boolean {
     return typeof window !== "undefined" && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia);
@@ -167,7 +216,7 @@ export class BrowserPacsOcrController {
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
       ctx.drawImage(this.videoEl, 0, 0, w, h);
-      maskPhiBannersOnCanvas(ctx, w, h);
+      maskPhiBannersOnCanvas(ctx, w, h, this.maskPreset);
       return await this.runOcrOnCanvas(canvas, monitorId, t0, deduplicate);
     } finally {
       this.busy = false;
@@ -184,7 +233,7 @@ export class BrowserPacsOcrController {
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
       ctx.drawImage(bitmap, 0, 0);
-      maskPhiBannersOnCanvas(ctx, bitmap.width, bitmap.height);
+      maskPhiBannersOnCanvas(ctx, bitmap.width, bitmap.height, this.maskPreset);
       return await this.runOcrOnCanvas(canvas, monitorId, t0, false);
     } finally {
       bitmap.close();
@@ -218,6 +267,7 @@ export class BrowserPacsOcrController {
       priorHeaders,
       ocrLatencyMs,
       fingerprint,
+      maskedPreviewDataUrl: buildMaskedPreviewDataUrl(canvas),
     };
   }
 

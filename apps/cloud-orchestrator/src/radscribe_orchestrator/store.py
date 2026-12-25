@@ -417,6 +417,66 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
         self._db.collection("system_config").document("runtime_flags").set(flags.model_dump(mode="json"))
         return flags
 
+    def get_qa_config(self) -> QAConfig:
+        snap = self._db.collection("system_config").document("qa_config").get()
+        if snap.exists:
+            return QAConfig.model_validate(snap.to_dict())
+        return super().get_qa_config()
+
+    def set_qa_config(self, cfg: QAConfig) -> QAConfig:
+        super().set_qa_config(cfg)
+        self._db.collection("system_config").document("qa_config").set(cfg.model_dump(mode="json"))
+        return cfg
+
+    def list_users(self) -> list[UserProfile]:
+        docs = [UserProfile.model_validate(d.to_dict()) for d in self._db.collection("users").limit(200).stream()]
+        if docs:
+            merged = {u.user_id: u for u in super().list_users()}
+            for u in docs:
+                merged[u.user_id] = u
+            return list(merged.values())
+        return super().list_users()
+
+    def get_user(self, user_id: str) -> Optional[UserProfile]:
+        snap = self._db.collection("users").document(user_id).get()
+        if snap.exists:
+            return UserProfile.model_validate(snap.to_dict())
+        return super().get_user(user_id)
+
+    def upsert_user(self, user: UserProfile) -> UserProfile:
+        super().upsert_user(user)
+        self._db.collection("users").document(user.user_id).set(user.model_dump(mode="json"))
+        return user
+
+    def save_pairing_token(self, token: PairingToken) -> PairingToken:
+        super().save_pairing_token(token)
+        self._db.collection("pairing_tokens").document(token.code).set(token.model_dump(mode="json"))
+        return token
+
+    def get_pairing_token(self, code: str) -> Optional[PairingToken]:
+        snap = self._db.collection("pairing_tokens").document(code).get()
+        if snap.exists:
+            return PairingToken.model_validate(snap.to_dict())
+        return super().get_pairing_token(code)
+
+    def list_pairing_tokens(self) -> list[PairingToken]:
+        docs = [PairingToken.model_validate(d.to_dict()) for d in self._db.collection("pairing_tokens").limit(100).stream()]
+        return docs or super().list_pairing_tokens()
+
+    def save_paired_device(self, workstation_id: str, record: dict[str, Any]) -> None:
+        super().save_paired_device(workstation_id, record)
+        self._db.collection("paired_devices").document(workstation_id).set(record)
+
+    def get_paired_device(self, workstation_id: str) -> Optional[dict[str, Any]]:
+        snap = self._db.collection("paired_devices").document(workstation_id).get()
+        if snap.exists:
+            return dict(snap.to_dict() or {})
+        return super().get_paired_device(workstation_id)
+
+    def list_paired_devices(self) -> list[dict[str, Any]]:
+        docs = [dict(d.to_dict() or {}) for d in self._db.collection("paired_devices").limit(200).stream()]
+        return docs or super().list_paired_devices()
+
     def upsert_session(self, session: Session) -> Session:
         super().upsert_session(session)
         self._db.collection("sessions").document(session.session_id).set(session.model_dump(mode="json"))
@@ -504,20 +564,92 @@ class GoogleFirestoreStateStore(InMemoryStateStore):
             return super().list_prior_markings(study_id)
 
     def list_templates(self) -> list[ReportTemplate]:
-        docs = [ReportTemplate.model_validate(d.to_dict()) for d in self._db.collection("report_templates").limit(50).stream()]
-        return docs or super().list_templates()
+        docs = [ReportTemplate.model_validate(d.to_dict()) for d in self._db.collection("report_templates").limit(100).stream()]
+        if docs:
+            merged = {t.template_id: t for t in super().list_templates()}
+            for t in docs:
+                merged[t.template_id] = t
+            return list(merged.values())
+        return super().list_templates()
+
+    def get_template(self, template_id: str) -> Optional[ReportTemplate]:
+        snap = self._db.collection("report_templates").document(template_id).get()
+        if snap.exists:
+            return ReportTemplate.model_validate(snap.to_dict())
+        return super().get_template(template_id)
+
+    def upsert_template(self, template: ReportTemplate) -> ReportTemplate:
+        super().upsert_template(template)
+        self._db.collection("report_templates").document(template.template_id).set(template.model_dump(mode="json"))
+        return template
+
+    def upsert_report(self, report: ReportDocument) -> ReportDocument:
+        super().upsert_report(report)
+        (
+            self._db.collection("sessions")
+            .document(report.session_id)
+            .collection("reports")
+            .document("current")
+            .set(report.model_dump(mode="json"))
+        )
+        return report
+
+    def get_report(self, session_id: str) -> Optional[ReportDocument]:
+        snap = (
+            self._db.collection("sessions")
+            .document(session_id)
+            .collection("reports")
+            .document("current")
+            .get()
+        )
+        if snap.exists:
+            return ReportDocument.model_validate(snap.to_dict())
+        return super().get_report(session_id)
+
+    def upsert_qa_flag(self, flag: QAFlagEvent) -> QAFlagEvent:
+        super().upsert_qa_flag(flag)
+        (
+            self._db.collection("sessions")
+            .document(flag.session_id)
+            .collection("qa_flags")
+            .document(flag.flag_id)
+            .set(flag.model_dump(mode="json"))
+        )
+        return flag
+
+    def list_qa_flags(self, session_id: str) -> list[QAFlagEvent]:
+        docs = [
+            QAFlagEvent.model_validate(d.to_dict())
+            for d in self._db.collection("sessions").document(session_id).collection("qa_flags").limit(200).stream()
+        ]
+        return docs or super().list_qa_flags(session_id)
 
     def list_modalities(self) -> list[ModalityConfig]:
         docs = [ModalityConfig.model_validate(d.to_dict()) for d in self._db.collection("modalities").limit(50).stream()]
         return docs or super().list_modalities()
 
+    def upsert_modality(self, modality: ModalityConfig) -> ModalityConfig:
+        super().upsert_modality(modality)
+        self._db.collection("modalities").document(modality.modality_id).set(modality.model_dump(mode="json"))
+        return modality
+
     def list_calibrations(self) -> list[CalibrationProfile]:
         docs = [CalibrationProfile.model_validate(d.to_dict()) for d in self._db.collection("calibration_profiles").limit(50).stream()]
         return docs or super().list_calibrations()
 
+    def upsert_calibration(self, profile: CalibrationProfile) -> CalibrationProfile:
+        super().upsert_calibration(profile)
+        self._db.collection("calibration_profiles").document(profile.profile_id).set(profile.model_dump(mode="json"))
+        return profile
+
     def list_demo_cases(self) -> list[DemoCasePreset]:
         docs = [DemoCasePreset.model_validate(d.to_dict()) for d in self._db.collection("demo_cases").limit(50).stream()]
         return docs or super().list_demo_cases()
+
+    def upsert_demo_case(self, case: DemoCasePreset) -> DemoCasePreset:
+        super().upsert_demo_case(case)
+        self._db.collection("demo_cases").document(case.case_id).set(case.model_dump(mode="json"))
+        return case
 
     def append_audit_log(self, entry: AuditLogEntry) -> AuditLogEntry:
         super().append_audit_log(entry)

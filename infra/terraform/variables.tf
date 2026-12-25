@@ -54,3 +54,9 @@ variable "iap_allowed_domain" {
   type        = string
   default     = "radmgmt.org"
 }
+
+variable "admin_emails" {
+  description = "Comma-separated Google Workspace emails auto-provisioned with Super Admin roles on IAP sign-in"
+  type        = string
+  default     = "nicholas.hopkins@radmgmt.org"
+}

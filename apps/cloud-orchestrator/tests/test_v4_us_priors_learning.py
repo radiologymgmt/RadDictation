@@ -290,3 +290,75 @@ def test_windows_local_ocr_agent_installer_endpoint() -> None:
     assert "AGENT_PAIRING_CODE=" in r.text
     assert "rapidocr-onnxruntime" in r.text
 
+
+def test_iap_identity_auto_provisioning_and_strict_auth_mode() -> None:
+    strict_settings = Settings(
+        use_in_memory_store=True,
+        auth_dev_bypass=False,
+        trust_iap_headers=True,
+        iap_allowed_domain="radmgmt.org",
+        admin_emails=["nicholas.hopkins@radmgmt.org"],
+        use_mock_ai_adapters=True,
+    )
+    app = create_app(settings=strict_settings, store=InMemoryStateStore(load_seeds=True))
+    client = TestClient(app)
+
+    # 1. Missing credentials rejected when auth_dev_bypass=False
+    r_unauth = client.get("/api/v1/me")
+    assert r_unauth.status_code == 401
+
+    # 2. Foreign domain rejected with 403
+    r_foreign = client.get(
+        "/api/v1/me",
+        headers={"X-Goog-Authenticated-User-Email": "accounts.google.com:outsider@gmail.com"},
+    )
+    assert r_foreign.status_code == 403
+
+    # 3. Configured admin email auto-provisioned with Super Admin + Radiologist roles
+    r_admin = client.get(
+        "/api/v1/me",
+        headers={"X-Goog-Authenticated-User-Email": "accounts.google.com:nicholas.hopkins@radmgmt.org"},
+    )
+    assert r_admin.status_code == 200
+    admin_me = r_admin.json()
+    assert admin_me["email"] == "nicholas.hopkins@radmgmt.org"
+    assert admin_me["auth_source"] == "iap"
+    assert admin_me["is_admin"] is True
+    assert "super_admin" in admin_me["roles"]
+
+    # 4. Standard @radmgmt.org radiologist auto-provisioned with RADIOLOGIST only (blocked from admin routes)
+    rad_headers = {"X-Goog-Authenticated-User-Email": "accounts.google.com:sarah.patel@radmgmt.org"}
+    r_rad = client.get("/api/v1/me", headers=rad_headers)
+    assert r_rad.status_code == 200
+    rad_me = r_rad.json()
+    assert rad_me["user_id"] == "iap_sarah_patel"
+    assert rad_me["is_admin"] is False
+    assert rad_me["roles"] == ["radiologist"]
+
+    # Radiologist cannot list all users (admin_only), but admin can and sees both auto-provisioned users
+    assert client.get("/api/v1/users", headers=rad_headers).status_code == 403
+    r_users = client.get(
+        "/api/v1/users",
+        headers={"X-Goog-Authenticated-User-Email": "accounts.google.com:nicholas.hopkins@radmgmt.org"},
+    )
+    assert r_users.status_code == 200
+    emails = {u["email"] for u in r_users.json()}
+    assert "nicholas.hopkins@radmgmt.org" in emails
+    assert "sarah.patel@radmgmt.org" in emails
+
+    # 5. Sign-off diff automatically attributes to the signed-in IAP radiologist
+    r_diff = client.post(
+        "/api/v1/learning/diffs",
+        headers=rad_headers,
+        json={
+            "session_id": "s_iap_1",
+            "template_id": "us_abdomen_complete",
+            "modality": "US",
+            "initial_fields": {"liver": "Normal liver."},
+            "final_fields": {"liver": "Mild hepatic steatosis."},
+        },
+    )
+    assert r_diff.status_code == 200
+    assert r_diff.json()["diff"]["radiologist_id"] == "iap_sarah_patel"
+
+

@@ -27,7 +27,15 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
   const targetUrl = `${UPSTREAM}/api/v1/${path.join("/")}${search}`;
 
   const forwardHeaders = new Headers();
-  for (const key of ["content-type", "x-device-token", "x-dev-user", "x-dev-roles"]) {
+  for (const key of [
+    "content-type",
+    "x-device-token",
+    "x-dev-user",
+    "x-dev-roles",
+    "x-goog-authenticated-user-email",
+    "x-goog-authenticated-user-id",
+    "x-goog-iap-jwt-assertion",
+  ]) {
     const val = req.headers.get(key);
     if (val) forwardHeaders.set(key, val);
   }
@@ -52,11 +60,16 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
 
   const upstreamRes = await fetch(targetUrl, init);
   const body = await upstreamRes.arrayBuffer();
+  const responseHeaders: Record<string, string> = {
+    "content-type": upstreamRes.headers.get("content-type") || "application/json",
+  };
+  const contentDisposition = upstreamRes.headers.get("content-disposition");
+  if (contentDisposition) {
+    responseHeaders["content-disposition"] = contentDisposition;
+  }
   return new NextResponse(body, {
     status: upstreamRes.status,
-    headers: {
-      "content-type": upstreamRes.headers.get("content-type") || "application/json",
-    },
+    headers: responseHeaders,
   });
 }
 

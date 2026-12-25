@@ -220,6 +220,22 @@ resource "google_cloud_run_v2_service" "orchestrator" {
         value = tostring(var.auth_dev_bypass)
       }
       env {
+        name  = "TRUST_IAP_HEADERS"
+        value = "true"
+      }
+      env {
+        name  = "IAP_ALLOWED_DOMAIN"
+        value = var.iap_allowed_domain
+      }
+      env {
+        name  = "ADMIN_EMAILS"
+        value = var.admin_emails
+      }
+      env {
+        name  = "TRUSTED_SCHEDULER_SA"
+        value = google_service_account.scheduler.email
+      }
+      env {
         name  = "USE_MOCK_AI_ADAPTERS"
         value = tostring(var.use_mock_ai_adapters)
       }
@@ -351,6 +367,63 @@ resource "google_cloud_scheduler_job" "expire_ai_flag" {
   http_target {
     http_method = "POST"
     uri         = "${google_cloud_run_v2_service.orchestrator.uri}/api/v1/runtime-flags/expire-check"
+    oidc_token {
+      service_account_email = google_service_account.scheduler.email
+      audience              = google_cloud_run_v2_service.orchestrator.uri
+    }
+  }
+
+  depends_on = [google_cloud_run_v2_service_iam_member.scheduler_invoker]
+}
+
+resource "google_cloud_scheduler_job" "learning_weekly" {
+  name        = "radscribe-learning-weekly"
+  description = "Runs Weekly per-radiologist report-diff review and queues rule promotion proposals"
+  schedule    = "0 23 * * 0"
+  time_zone   = "America/New_York"
+  region      = var.region
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.orchestrator.uri}/api/v1/learning/review/weekly"
+    oidc_token {
+      service_account_email = google_service_account.scheduler.email
+      audience              = google_cloud_run_v2_service.orchestrator.uri
+    }
+  }
+
+  depends_on = [google_cloud_run_v2_service_iam_member.scheduler_invoker]
+}
+
+resource "google_cloud_scheduler_job" "learning_monthly" {
+  name        = "radscribe-learning-monthly"
+  description = "Runs Monthly cross-user practice-wide rule promotion review"
+  schedule    = "0 2 1 * *"
+  time_zone   = "America/New_York"
+  region      = var.region
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.orchestrator.uri}/api/v1/learning/review/monthly"
+    oidc_token {
+      service_account_email = google_service_account.scheduler.email
+      audience              = google_cloud_run_v2_service.orchestrator.uri
+    }
+  }
+
+  depends_on = [google_cloud_run_v2_service_iam_member.scheduler_invoker]
+}
+
+resource "google_cloud_scheduler_job" "learning_quarterly" {
+  name        = "radscribe-learning-quarterly"
+  description = "Runs Quarterly template and rule hygiene review"
+  schedule    = "0 3 1 1,4,7,10 *"
+  time_zone   = "America/New_York"
+  region      = var.region
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.orchestrator.uri}/api/v1/learning/review/quarterly"
     oidc_token {
       service_account_email = google_service_account.scheduler.email
       audience              = google_cloud_run_v2_service.orchestrator.uri

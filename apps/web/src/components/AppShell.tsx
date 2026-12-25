@@ -19,11 +19,12 @@ import {
   Sparkles,
   Stethoscope,
 } from "lucide-react";
-import { apiFetch, type RuntimeFlagsEnvelope, type SpendTelemetry } from "@/lib/api";
+import { apiFetch, type CurrentUserDto, type RuntimeFlagsEnvelope, type SpendTelemetry } from "@/lib/api";
 
 interface RuntimeContextValue {
   flagsEnv: RuntimeFlagsEnvelope | null;
   spend: SpendTelemetry | null;
+  currentUser: CurrentUserDto | null;
   refreshFlags: () => Promise<void>;
   toggleAI: (enabled: boolean, shutoffMinutes?: number) => Promise<void>;
   toggleCdsAssist: (enabled: boolean) => Promise<void>;
@@ -32,6 +33,7 @@ interface RuntimeContextValue {
 const RuntimeContext = createContext<RuntimeContextValue>({
   flagsEnv: null,
   spend: null,
+  currentUser: null,
   refreshFlags: async () => {},
   toggleAI: async () => {},
   toggleCdsAssist: async () => {},
@@ -51,17 +53,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [flagsEnv, setFlagsEnv] = useState<RuntimeFlagsEnvelope | null>(null);
   const [spend, setSpend] = useState<SpendTelemetry | null>(null);
+  const [currentUser, setCurrentUser] = useState<CurrentUserDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [countdown, setCountdown] = useState(0);
 
   const refreshFlags = useCallback(async () => {
     try {
-      const [rf, sp] = await Promise.all([
+      const [rf, sp, me] = await Promise.all([
         apiFetch<RuntimeFlagsEnvelope>("/api/v1/runtime-flags"),
         apiFetch<SpendTelemetry>("/api/v1/telemetry/spend"),
+        apiFetch<CurrentUserDto>("/api/v1/me").catch(() => null),
       ]);
       setFlagsEnv(rf);
       setSpend(sp);
+      if (me) setCurrentUser(me);
       setCountdown(rf.remaining_seconds);
     } catch {
       // Orchestrator offline -> fail-closed UI display
@@ -180,7 +185,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <RuntimeContext.Provider value={{ flagsEnv, spend, refreshFlags, toggleAI, toggleCdsAssist }}>
+    <RuntimeContext.Provider value={{ flagsEnv, spend, currentUser, refreshFlags, toggleAI, toggleCdsAssist }}>
       <div className="flex min-h-screen flex-col">
         <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
@@ -217,6 +222,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {/* Compact Runtime Status & Controls */}
             <div className="flex items-center gap-2.5">
+              {currentUser && (
+                <span
+                  title={`Signed in via ${currentUser.auth_source} (${currentUser.roles.join(", ")})`}
+                  className="hidden items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-[11px] font-medium text-slate-300 md:inline-flex"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  <span className="max-w-[170px] truncate">{currentUser.email || currentUser.display_name}</span>
+                  {currentUser.auth_source === "iap" && (
+                    <span className="rounded bg-sky-500/20 px-1 py-0.5 text-[9px] font-bold uppercase text-sky-300">
+                      SSO
+                    </span>
+                  )}
+                </span>
+              )}
               <div
                 className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
                   aiOn

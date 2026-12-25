@@ -20,6 +20,29 @@ class Settings:
     auth_dev_bypass: bool = field(
         default_factory=lambda: os.getenv("AUTH_DEV_BYPASS", "true").lower() == "true"
     )
+    trust_iap_headers: bool = field(
+        default_factory=lambda: os.getenv(
+            "TRUST_IAP_HEADERS",
+            "true" if os.getenv("RADSCRIBE_ENV", "local").lower() == "production" else "false",
+        ).lower()
+        == "true"
+    )
+    iap_allowed_domain: str = field(
+        default_factory=lambda: os.getenv("IAP_ALLOWED_DOMAIN", "radmgmt.org").strip().lower()
+    )
+    admin_emails: list[str] = field(
+        default_factory=lambda: [
+            e.strip().lower()
+            for e in os.getenv("ADMIN_EMAILS", "nicholas.hopkins@radmgmt.org").split(",")
+            if e.strip()
+        ]
+    )
+    trusted_scheduler_sa: str = field(
+        default_factory=lambda: os.getenv(
+            "TRUSTED_SCHEDULER_SA",
+            "radscribe-scheduler-sa@raddictation.iam.gserviceaccount.com",
+        ).strip().lower()
+    )
     use_mock_ai_adapters: bool = field(
         default_factory=lambda: os.getenv("USE_MOCK_AI_ADAPTERS", "true").lower() == "true"
     )

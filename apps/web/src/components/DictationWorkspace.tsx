@@ -45,7 +45,7 @@ import {
   type PriorMarkingDto,
   type QAFlagDto,
 } from "@/lib/api";
-import { BrowserPacsOcrController, type BrowserOcrScanResult } from "@/lib/clinical/browserPacsOcr";
+import { BrowserPacsOcrController, type BrowserOcrScanResult, type PhiMaskPreset } from "@/lib/clinical/browserPacsOcr";
 import { BrowserSpeechController } from "@/lib/clinical/browserSpeech";
 import { DictationWsClient } from "@/lib/clinical/dictationWs";
 import {
@@ -163,6 +163,8 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   const [lastOcrLatencyMs, setLastOcrLatencyMs] = useState<number | null>(null);
   const [selectedMarkingId, setSelectedMarkingId] = useState<string | null>(null);
   const [disambiguationIds, setDisambiguationIds] = useState<string[]>([]);
+  const [phiMaskPreset, setPhiMaskPreset] = useState<PhiMaskPreset>("standard_16_9");
+  const [maskedPreviewUrl, setMaskedPreviewUrl] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string>("Speak naturally to populate & override template fields");
 
   // --- Compact Bubble Drawers & Inline Editing ---
@@ -537,6 +539,7 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
   const handleBrowserOcrResult = useCallback(
     (res: BrowserOcrScanResult) => {
       setLastOcrLatencyMs(res.ocrLatencyMs);
+      if (res.maskedPreviewDataUrl) setMaskedPreviewUrl(res.maskedPreviewDataUrl);
       if (res.isGeLogiqTable) {
         wsRef.current?.ingestUsTable(res.rawText, "ge_logiq_e10_ocr", res.ocrLatencyMs);
         setStatusNote(`In-browser OCR imported GE LOGIQ E10 measurements (${res.ocrLatencyMs} ms)`);
@@ -1285,18 +1288,35 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
 
               {/* Verified Priors */}
               <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950 p-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-slate-300">
                     GE LOGIQ E10 Parser &amp; Priors ({usMeasurements.length} US · {priorComparisons.length} Cmp)
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => wsRef.current?.comparePriorLesion()}
-                    className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-sky-300 hover:bg-slate-800"
-                  >
-                    <GitCompareArrows className="h-3 w-3" />
-                    Compare
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Monitor PHI mask preset"
+                      value={phiMaskPreset}
+                      onChange={(e) => {
+                        const preset = e.target.value as PhiMaskPreset;
+                        setPhiMaskPreset(preset);
+                        browserOcrRef.current?.setMaskPreset(preset);
+                      }}
+                      title="Calibrate local PHI blackout boxes to match your reading room display resolution"
+                      className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-200"
+                    >
+                      <option value="standard_16_9">PHI Mask: 16:9 Widescreen</option>
+                      <option value="portrait_3mp_5mp">PHI Mask: 3MP/5MP Portrait</option>
+                      <option value="ultrawide_4k">PHI Mask: 4K / Dual Split</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => wsRef.current?.comparePriorLesion()}
+                      className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-sky-300 hover:bg-slate-800"
+                    >
+                      <GitCompareArrows className="h-3 w-3" />
+                      Compare
+                    </button>
+                  </div>
                 </div>
                 <textarea
                   rows={2}
@@ -1359,6 +1379,31 @@ export function DictationWorkspace({ sessionId }: { sessionId: string }) {
                     Install Desktop Agent
                   </a>
                 </div>
+                {maskedPreviewUrl && (
+                  <div className="flex items-center gap-2 rounded border border-emerald-500/30 bg-emerald-500/5 p-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={maskedPreviewUrl}
+                      alt="Locally masked PACS frame preview"
+                      className="h-12 w-20 rounded border border-slate-700 object-cover"
+                    />
+                    <div className="min-w-0 flex-1 text-[10px] text-emerald-200">
+                      <div className="font-semibold">Local PHI Blackout Verified (Never Transmitted)</div>
+                      <div className="text-slate-400">
+                        Top-center GE LOGIQ &amp; top-right PACS banners masked using{" "}
+                        <span className="font-mono text-slate-200">{phiMaskPreset}</span>.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMaskedPreviewUrl(null)}
+                      className="rounded p-1 text-slate-400 hover:text-white"
+                      title="Dismiss local preview"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
                 <div className="max-h-24 space-y-1 overflow-y-auto border-t border-slate-800 pt-1.5">
                   {priors.length === 0 ? (
                     <p className="py-1 text-center text-[10px] text-slate-500">No verified prior markings indexed.</p>

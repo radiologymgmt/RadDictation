@@ -361,6 +361,20 @@ def create_app(
         return {"expired_and_reset": expired}
 
     # --- Users, RBAC & Workstation Pairing ---
+    @app.get("/api/v1/me")
+    def get_current_user(principal: AuthenticatedPrincipal = Depends(any_clinician)) -> dict[str, Any]:
+        profile = store.get_user(principal.user_id)
+        display_name = principal.display_name or (profile.display_name if profile else principal.user_id)
+        roles = [r.value for r in principal.roles]
+        return {
+            "user_id": principal.user_id,
+            "email": principal.email,
+            "display_name": display_name,
+            "roles": roles,
+            "is_admin": UserRole.SUPER_ADMIN in principal.roles or UserRole.DEMO_PRESENTER in principal.roles,
+            "auth_source": principal.auth_source,
+        }
+
     @app.get("/api/v1/users")
     def list_users(principal: AuthenticatedPrincipal = Depends(admin_only)) -> list[dict[str, Any]]:
         return [u.model_dump(mode="json") for u in store.list_users()]

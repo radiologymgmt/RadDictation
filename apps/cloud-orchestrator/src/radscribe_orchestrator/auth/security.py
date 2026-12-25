@@ -6,13 +6,14 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Optional
 
 from fastapi import Depends, Header, HTTPException, status
-from radscribe_schemas import PairingToken, UserRole, generate_uuidv7
+from radscribe_schemas import PairingToken, UserProfile, UserRole, generate_uuidv7
 
 from ..settings import Settings, get_settings
 from ..store import StateStore
@@ -25,6 +26,95 @@ class AuthenticatedPrincipal:
     roles: tuple[UserRole, ...]
     workstation_id: Optional[str] = None
     is_device_token: bool = False
+    display_name: str = ""
+    auth_source: str = "dev_bypass"
+
+
+def _strip_iap_email_prefix(raw_email: str) -> str:
+    cleaned = raw_email.strip()
+    if ":" in cleaned:
+        cleaned = cleaned.split(":", 1)[1].strip()
+    return cleaned.lower()
+
+
+def _derive_user_id_from_email(email: str) -> str:
+    local_part = email.split("@", 1)[0].lower()
+    slug = re.sub(r"[^a-z0-9]+", "_", local_part).strip("_") or "clinician"
+    return f"iap_{slug}"
+
+
+def _derive_display_name_from_email(email: str) -> str:
+    local_part = email.split("@", 1)[0]
+    parts = [p.capitalize() for p in re.split(r"[._-]+", local_part) if p]
+    return " ".join(parts) if parts else email
+
+
+def _resolve_iap_principal(
+    raw_iap_email: str,
+    store: StateStore,
+    settings: Settings,
+) -> AuthenticatedPrincipal:
+    email = _strip_iap_email_prefix(raw_iap_email)
+    if "@" not in email:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed IAP email header")
+
+    if settings.iap_allowed_domain and not email.endswith(f"@{settings.iap_allowed_domain}"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Domain restricted to @{settings.iap_allowed_domain}",
+        )
+
+    existing = next((u for u in store.list_users() if u.email.lower() == email), None)
+    if existing:
+        return AuthenticatedPrincipal(
+            user_id=existing.user_id,
+            email=existing.email,
+            roles=tuple(existing.roles),
+            display_name=existing.display_name,
+            auth_source="iap",
+        )
+
+    is_admin = email in settings.admin_emails
+    default_roles = (
+        [UserRole.SUPER_ADMIN, UserRole.DEMO_PRESENTER, UserRole.RADIOLOGIST, UserRole.DATASET_CURATOR]
+        if is_admin
+        else [UserRole.RADIOLOGIST]
+    )
+    new_user = UserProfile(
+        user_id=_derive_user_id_from_email(email),
+        email=email,
+        display_name=_derive_display_name_from_email(email),
+        roles=default_roles,
+        created_at=datetime.now(timezone.utc),
+    )
+    saved = store.upsert_user(new_user)
+    return AuthenticatedPrincipal(
+        user_id=saved.user_id,
+        email=saved.email,
+        roles=tuple(saved.roles),
+        display_name=saved.display_name,
+        auth_source="iap",
+    )
+
+
+def _verify_google_oidc_scheduler(raw_token: str, settings: Settings) -> Optional[AuthenticatedPrincipal]:
+    try:
+        from google.auth.transport import requests as google_requests  # type: ignore
+        from google.oauth2 import id_token as google_id_token  # type: ignore
+
+        claims = google_id_token.verify_oauth2_token(raw_token, google_requests.Request())
+        email = str(claims.get("email", "")).strip().lower()
+        if email and claims.get("email_verified") and email == settings.trusted_scheduler_sa:
+            return AuthenticatedPrincipal(
+                user_id="cloud_scheduler",
+                email=email,
+                roles=(UserRole.SUPER_ADMIN,),
+                display_name="Cloud Scheduler",
+                auth_source="oidc_scheduler",
+            )
+    except Exception:
+        return None
+    return None
 
 
 def sign_device_token(workstation_id: str, user_id: str, secret: str) -> str:
@@ -108,6 +198,7 @@ def make_auth_dependency(get_store: Callable[[], StateStore], settings_provider:
     def _authenticate(
         authorization: Optional[str] = Header(default=None),
         x_device_token: Optional[str] = Header(default=None),
+        x_goog_authenticated_user_email: Optional[str] = Header(default=None),
         x_dev_user: Optional[str] = Header(default=None),
         x_dev_roles: Optional[str] = Header(default=None),
     ) -> AuthenticatedPrincipal:
@@ -128,11 +219,20 @@ def make_auth_dependency(get_store: Callable[[], StateStore], settings_provider:
                 roles=(UserRole.RADIOLOGIST,),
                 workstation_id=verified["workstation_id"],
                 is_device_token=True,
+                display_name=str(device_rec.get("workstation_label") or verified["user_id"]),
+                auth_source="device_token",
             )
 
-        # 2. Firebase / Identity Platform Bearer JWT verification
+        # 2. Direct IAP identity forwarded by trusted private Cloud Run web proxy
+        if x_goog_authenticated_user_email and (settings.trust_iap_headers or settings.auth_dev_bypass):
+            return _resolve_iap_principal(x_goog_authenticated_user_email, store, settings)
+
+        # 3. Cloud Scheduler OIDC ID token or Firebase / Identity Platform Bearer JWT
         if authorization and authorization.lower().startswith("bearer "):
             raw_token = authorization.split(" ", 1)[1].strip()
+            scheduler_principal = _verify_google_oidc_scheduler(raw_token, settings)
+            if scheduler_principal is not None:
+                return scheduler_principal
             if not settings.auth_dev_bypass:
                 try:
                     from firebase_admin import auth as fb_auth  # type: ignore
@@ -144,6 +244,8 @@ def make_auth_dependency(get_store: Callable[[], StateStore], settings_provider:
                         user_id=decoded["uid"],
                         email=decoded.get("email", ""),
                         roles=roles,
+                        display_name=decoded.get("name", ""),
+                        auth_source="firebase_jwt",
                     )
                 except Exception as exc:
                     raise HTTPException(
@@ -151,15 +253,25 @@ def make_auth_dependency(get_store: Callable[[], StateStore], settings_provider:
                         detail=f"JWT verification failed: {exc}",
                     ) from exc
 
-        # 3. Local dev/test bypass (strictly disabled in production Terraform)
+        # 4. Local dev/test bypass (strictly disabled in production Terraform)
         if settings.auth_dev_bypass:
             uid = x_dev_user or "admin_demo"
             if x_dev_roles:
                 roles = tuple(UserRole(r.strip()) for r in x_dev_roles.split(",") if r.strip())
+                display_name = uid
+                email = f"{uid}@radscribe.local"
             else:
                 user = store.get_user(uid)
                 roles = tuple(user.roles) if user else (UserRole.SUPER_ADMIN, UserRole.RADIOLOGIST)
-            return AuthenticatedPrincipal(user_id=uid, email=f"{uid}@radscribe.local", roles=roles)
+                display_name = user.display_name if user else uid
+                email = user.email if user else f"{uid}@radscribe.local"
+            return AuthenticatedPrincipal(
+                user_id=uid,
+                email=email,
+                roles=roles,
+                display_name=display_name,
+                auth_source="dev_bypass",
+            )
 
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authentication credentials")
 

@@ -12,6 +12,15 @@ export type UserRole =
   | "radiologist"
   | "dataset_curator";
 
+export interface CurrentUserDto {
+  user_id: string;
+  email: string;
+  display_name: string;
+  roles: UserRole[];
+  is_admin: boolean;
+  auth_source: "iap" | "device_token" | "oidc_scheduler" | "firebase_jwt" | "dev_bypass";
+}
+
 export interface RuntimeFlagsEnvelope {
   flags: {
     ai_enabled: boolean;
